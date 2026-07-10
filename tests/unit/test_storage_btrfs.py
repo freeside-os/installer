@@ -17,12 +17,12 @@ class TestStorageService:
 
     def test_format_esp_command(self):
         self.storage.format_esp("/dev/sda1")
-        assert ["sudo", "mkfs.vfat", "-F32", "/dev/sda1"] in self.runner.history
+        assert ["run0", "mkfs.vfat", "-F32", "/dev/sda1"] in self.runner.history
 
     def test_luks_format_command(self):
         self.storage.luks_format("/dev/sda2", "passphrase")
         cmd = self.runner.history[0]
-        assert cmd[0] == "sudo"
+        assert cmd[0] == "run0"
         assert "cryptsetup" in cmd
         assert "luksFormat" in cmd
         assert "--batch-mode" in cmd
@@ -51,6 +51,23 @@ class TestStorageService:
         # mapper2 should be closed before mapper1 (reverse order)
         assert close_cmds[0][-1] == "mapper2"
         assert close_cmds[1][-1] == "mapper1"
+    def test_mount_esp_tracks_mount(self):
+        self.storage.mount_esp("/dev/sda1", Path("/mnt/target"))
+        assert Path("/mnt/target/boot") in self.storage._active_mounts
+        # Verify mount command
+        mount_cmd = self.runner.history[1]
+        assert "mount" in mount_cmd
+        assert "/dev/sda1" in mount_cmd
+        assert "/mnt/target/boot" in mount_cmd
+
+    def test_close_all_unmounts_esp(self):
+        self.storage.mount_esp("/dev/sda1", Path("/mnt/target"))
+        self.storage.close_all()
+        assert Path("/mnt/target/boot") not in self.storage._active_mounts
+        # Verify umount was called
+        umount_cmd = self.runner.history[2]
+        assert "umount" in umount_cmd
+        assert "/mnt/target/boot" in umount_cmd
 
 
 class TestBtrfsService:

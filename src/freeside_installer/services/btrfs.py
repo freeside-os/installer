@@ -43,15 +43,15 @@ class BtrfsService:
     def format_pool(self, device: str, *, label: str = "freeside_system") -> None:
         """Format a block device as a Btrfs filesystem."""
         logger.info("Formatting Btrfs pool on %s (label=%s)", device, label)
-        self._runner.run(["mkfs.btrfs", "-L", label, device], sudo=True)
+        self._runner.run(["mkfs.btrfs", "-L", label, device], superuser=True)
 
     def mount_pool(self, device: str, mountpoint: Path) -> None:
         """Mount a Btrfs pool with zstd compression for subvolume creation."""
         logger.info("Mounting Btrfs pool %s → %s", device, mountpoint)
-        self._runner.run(["mkdir", "-p", str(mountpoint)], sudo=True)
+        self._runner.run(["mkdir", "-p", str(mountpoint)], superuser=True)
         self._runner.run(
             ["mount", "-o", "compress=zstd:3", device, str(mountpoint)],
-            sudo=True,
+            superuser=True,
         )
         self._active_mounts.append(mountpoint)
 
@@ -61,12 +61,12 @@ class BtrfsService:
         for subvol in ["@usr_gen0", "@var"]:
             self._runner.run(
                 ["btrfs", "subvolume", "create", str(mountpoint / subvol)],
-                sudo=True,
+                superuser=True,
             )
         if create_home:
             self._runner.run(
                 ["btrfs", "subvolume", "create", str(mountpoint / "@home")],
-                sudo=True,
+                superuser=True,
             )
 
     def mount_target_layout(
@@ -78,31 +78,31 @@ class BtrfsService:
         and optionally @home at target_root/home.
         """
         logger.info("Mounting target layout at %s", target_root)
-        self._runner.run(["mkdir", "-p", str(target_root)], sudo=True)
+        self._runner.run(["mkdir", "-p", str(target_root)], superuser=True)
 
         # Mount root subvolume
         self._runner.run(
             ["mount", "-o", "subvol=@usr_gen0,compress=zstd:3", device, str(target_root)],
-            sudo=True,
+            superuser=True,
         )
         self._active_mounts.append(target_root)
 
         # Mount @var
         var_dir = target_root / "var"
-        self._runner.run(["mkdir", "-p", str(var_dir)], sudo=True)
+        self._runner.run(["mkdir", "-p", str(var_dir)], superuser=True)
         self._runner.run(
             ["mount", "-o", "subvol=@var,compress=zstd:3", device, str(var_dir)],
-            sudo=True,
+            superuser=True,
         )
         self._active_mounts.append(var_dir)
 
         # Mount @home if present
         if create_home:
             home_dir = target_root / "home"
-            self._runner.run(["mkdir", "-p", str(home_dir)], sudo=True)
+            self._runner.run(["mkdir", "-p", str(home_dir)], superuser=True)
             self._runner.run(
                 ["mount", "-o", "subvol=@home,compress=zstd:3", device, str(home_dir)],
-                sudo=True,
+                superuser=True,
             )
             self._active_mounts.append(home_dir)
 
@@ -110,7 +110,7 @@ class BtrfsService:
         """Unmount all active mounts in reverse order. Safe to call multiple times."""
         for mount in reversed(list(self._active_mounts)):
             try:
-                self._runner.run(["umount", str(mount)], sudo=True, check=False)
+                self._runner.run(["umount", str(mount)], superuser=True, check=False)
             except Exception:
                 logger.warning("Failed to unmount: %s", mount)
         self._active_mounts.clear()

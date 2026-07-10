@@ -8,6 +8,7 @@ cleanup is self-contained.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from freeside_installer.services.runner import CommandRunner
 
@@ -32,6 +33,7 @@ class StorageService:
     def __init__(self, runner: CommandRunner) -> None:
         self._runner = runner
         self._active_mappers: list[str] = []
+        self._active_mounts: list[Path] = []
 
     @property
     def active_mappers(self) -> list[str]:
@@ -41,7 +43,15 @@ class StorageService:
     def format_esp(self, device: str) -> None:
         """Format a partition as FAT32 for the EFI System Partition."""
         logger.info("Formatting ESP: %s", device)
-        self._runner.run(["mkfs.vfat", "-F32", device], sudo=True)
+        self._runner.run(["mkfs.vfat", "-F32", device], superuser=True)
+
+    def mount_esp(self, device: str, target_root: Path) -> None:
+        """Mount the EFI System Partition to target_root/boot."""
+        boot_dir = target_root / "boot"
+        logger.info("Mounting ESP %s → %s", device, boot_dir)
+        self._runner.run(["mkdir", "-p", str(boot_dir)], superuser=True)
+        self._runner.run(["mount", device, str(boot_dir)], superuser=True)
+        self._active_mounts.append(boot_dir)
 
     def luks_format(self, device: str, passphrase: str) -> None:
         """Initialize LUKS2 encryption with argon2id on a partition."""
@@ -54,7 +64,7 @@ class StorageService:
                 "--batch-mode",
                 device,
             ],
-            sudo=True,
+            superuser=True,
             stdin_data=passphrase,
         )
 
@@ -63,7 +73,7 @@ class StorageService:
         logger.info("Opening LUKS container %s → /dev/mapper/%s", device, mapper_name)
         self._runner.run(
             ["cryptsetup", "open", device, mapper_name],
-            sudo=True,
+            superuser=True,
             stdin_data=passphrase,
         )
         self._active_mappers.append(mapper_name)
@@ -71,12 +81,19 @@ class StorageService:
     def luks_close(self, mapper_name: str) -> None:
         """Close a specific LUKS mapper and remove it from tracking."""
         logger.info("Closing LUKS mapper: %s", mapper_name)
-        self._runner.run(["cryptsetup", "close", mapper_name], sudo=True)
+        self._runner.run(["cryptsetup", "close", mapper_name], superuser=True)
         if mapper_name in self._active_mappers:
             self._active_mappers.remove(mapper_name)
 
     def close_all(self) -> None:
-        """Close all active LUKS mappers. Safe to call multiple times."""
+        """Close all active mappers and unmount any active ESP mounts."""
+        for mount in reversed(list(self._active_mounts)):
+            try:
+                self._runner.run(["umount", str(mount)], superuser=True, check=False)
+            except Exception:
+                pass
+        self._active_mounts.clear()
+
         for mapper in reversed(list(self._active_mappers)):
             try:
                 self.luks_close(mapper)

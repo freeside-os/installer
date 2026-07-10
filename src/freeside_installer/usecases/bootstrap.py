@@ -153,6 +153,10 @@ def execute_bootstrap(
             btrfs.mount_target_layout(mapper_device, TARGET_ROOT, create_home=create_home)
             tracker.mark_step_completed("btrfs_setup")
 
+        # Mount EFI System Partition to target root
+        if not _is_mounted(TARGET_ROOT / "boot"):
+            storage.mount_esp(plan.storage.efi_partition, TARGET_ROOT)
+
         # ── Step 3: Seeding ───────────────────────────────────────────────
         logger.info("Stage 1 / Step 3: Offline core seeding")
         if tracker.is_step_completed("seeding") and Path(TARGET_ROOT / "usr/bin").exists():
