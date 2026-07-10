@@ -51,7 +51,15 @@ class ProvisioningService:
                 f"--hostname={hostname}",
                 f"--keymap={keymap}",
             ],
-            sudo=True,
+            superuser=True,
+        )
+        logger.info("Initializing system users and groups via systemd-sysusers...")
+        self._runner.run(
+            [
+                "systemd-sysusers",
+                f"--root={target_root}",
+            ],
+            superuser=True,
         )
 
     def create_user(
@@ -76,7 +84,7 @@ class ProvisioningService:
                 "--password", password_hash,
                 username,
             ],
-            sudo=True,
+            superuser=True,
         )
 
     def stage_installation_plan(self, target_root: Path, plan_path: Path) -> None:
@@ -84,5 +92,5 @@ class ProvisioningService:
         dest_dir = target_root / "var" / "lib" / "freeside"
         dest_file = dest_dir / "installation-plan.toml"
         logger.info("Staging installation plan → %s", dest_file)
-        self._runner.run(["mkdir", "-p", str(dest_dir)], sudo=True)
-        self._runner.run(["cp", str(plan_path), str(dest_file)], sudo=True)
+        self._runner.run(["mkdir", "-p", str(dest_dir)], superuser=True)
+        self._runner.run(["cp", str(plan_path), str(dest_file)], superuser=True)

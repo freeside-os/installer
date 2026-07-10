@@ -80,6 +80,11 @@ class TestProvisioningService:
         assert "--locale=en_US.UTF-8" in cmd
         assert "--keymap=us" in cmd
 
+        # Verify systemd-sysusers is executed second
+        sysusers_cmd = self.runner.history[1]
+        assert "systemd-sysusers" in sysusers_cmd
+        assert "--root=/mnt/target" in sysusers_cmd
+
     def test_create_user_command(self):
         self.prov.create_user(
             Path("/mnt/target"),
