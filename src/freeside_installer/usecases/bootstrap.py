@@ -197,11 +197,11 @@ def execute_bootstrap(
 
         # ── Step 5: Bootloader & TPM2 ─────────────────────────────────────
         logger.info("Stage 1 / Step 5: Bootloader & hardware keys")
-        if tracker.is_step_completed("bootloader_setup") and Path(TARGET_ROOT / "boot/EFI").exists():
+        if tracker.is_step_completed("bootloader_setup") and Path(TARGET_ROOT / "boot/loader/entries/freeside.conf").exists():
             logger.info("Bootloader already configured. Skipping bootloader setup.")
         else:
             bootloader.install_systemd_boot(TARGET_ROOT)
-            bootloader.deploy_uki(TARGET_ROOT)
+            bootloader.deploy_kernel_initramfs(TARGET_ROOT, plan.storage.root_partition)
             if plan.crypto.tpm2_enroll:
                 bootloader.enroll_tpm2(plan.storage.root_partition)
             tracker.mark_step_completed("bootloader_setup")
@@ -211,5 +211,5 @@ def execute_bootstrap(
 
     finally:
         # Always clean up active mounts and close LUKS mappers to keep environment clean
-        btrfs.unmount_all()
         storage.close_all()
+        btrfs.unmount_all()

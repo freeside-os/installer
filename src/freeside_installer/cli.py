@@ -1,13 +1,11 @@
 """Freeside OS Installer CLI entry point.
 
-Provides three operation modes:
-  - Interactive TUI wizard (default or --plan-only)
-  - Direct plan execution (--from-plan)
-  - Post-boot hydration (--finish-install)
+Provides subcommands to plan, apply, install, or run post-install hydration.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -16,54 +14,109 @@ import click
 from freeside_installer.guards import assert_installed_environment, assert_live_environment
 
 
-@click.command()
-@click.option("--plan-only", is_flag=True, help="Run TUI wizard, write plan to disk, and exit.")
-@click.option(
-    "--from-plan",
-    type=click.Path(exists=True),
-    help="Skip TUI wizard. Parse TOML plan and execute Stage 1 immediately.",
-)
-@click.option(
-    "--finish-install",
-    is_flag=True,
-    help="Stage 2: Post-boot profile hydration via straylight sync.",
-)
-def main(plan_only: bool, from_plan: str | None, finish_install: bool) -> None:
-    """Freeside OS Installation & Provisioning Terminal."""
-    if finish_install and (plan_only or from_plan):
-        click.echo("Error: --finish-install cannot be combined with --plan-only or --from-plan.", err=True)
+def run_safely(func, *args, **kwargs) -> None:
+    """Execute a function and print any exception cleanly to stderr, suppressing tracebacks."""
+    try:
+        func(*args, **kwargs)
+    except Exception as exc:
+        click.secho(f"\n[-] Error: {exc}", fg="red", err=True)
+        import traceback
+        tb = sys.exc_info()[2]
+        if tb:
+            summary = traceback.extract_tb(tb)
+            if summary:
+                last_frame = summary[-1]
+                click.secho(f"    (at {Path(last_frame.filename).name}:{last_frame.lineno} in {last_frame.name})", fg="yellow", err=True)
         sys.exit(1)
 
-    if finish_install:
-        # Stage 2: hydration on an installed Freeside system
-        assert_installed_environment()
-        from freeside_installer.usecases.stage2 import execute_stage2
-        execute_stage2()
-        return
 
-    if from_plan:
-        # Stage 1: direct execution from a pre-built plan
-        assert_live_environment()
-        from freeside_installer.plan_io import read_plan
-        from freeside_installer.usecases.stage1 import execute_stage1
+@click.group(invoke_without_command=True)
+@click.pass_context
+def main(ctx: click.Context) -> None:
+    """Freeside OS Installation & Provisioning Terminal."""
+    if ctx.invoked_subcommand is None:
+        ctx.invoke(install)
 
-        plan = read_plan(Path(from_plan))
-        passphrase = click.prompt("LUKS passphrase", hide_input=True)
-        execute_stage1(plan, passphrase=passphrase)
-        return
 
-    # Interactive TUI wizard
+@main.command()
+@click.option(
+    "-o",
+    "--output",
+    type=click.Path(),
+    default="/tmp/installation-plan.toml",
+    help="Destination path for the generated TOML plan.",
+)
+def plan(output: str) -> None:
+    """Run TUI wizard to capture system configuration and write to file."""
     from freeside_installer.usecases.plan_wizard import run_wizard
-    from freeside_installer.usecases.stage1 import execute_stage1
+    from freeside_installer.plan_io import write_plan
 
-    plan = run_wizard(plan_only=plan_only)
-    if plan_only or plan is None:
+    wizard_result = run_wizard(plan_only=True)
+    if wizard_result.plan is not None:
+        write_plan(wizard_result.plan, Path(output))
+        click.echo(f"Plan successfully generated and written to {output}")
+
+
+@main.command()
+@click.argument("plan_path", type=click.Path(exists=True))
+@click.option(
+    "--passphrase-file",
+    type=click.Path(exists=True),
+    help="Path to a file containing the LUKS passphrase.",
+)
+def apply(plan_path: str, passphrase_file: str | None) -> None:
+    """Apply an existing installation plan (Stage 1 bootstrap)."""
+    assert_live_environment()
+    from freeside_installer.plan_io import read_plan
+    from freeside_installer.usecases.bootstrap import execute_bootstrap
+
+    installation_config = read_plan(Path(plan_path))
+
+    passphrase = ""
+    if passphrase_file:
+        try:
+            passphrase = Path(passphrase_file).read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            click.echo(f"Error reading passphrase file: {exc}", err=True)
+            sys.exit(1)
+
+    if not passphrase:
+        passphrase = os.environ.get("LUKS_PASSPHRASE", "").strip()
+
+    if not passphrase:
+        passphrase = click.prompt("LUKS passphrase", hide_input=True)
+
+    run_safely(execute_bootstrap, installation_config, passphrase=passphrase)
+
+
+@main.command()
+def install() -> None:
+    """Run the TUI wizard and immediately execute the installation (plan + apply)."""
+    from freeside_installer.usecases.plan_wizard import run_wizard
+    from freeside_installer.usecases.bootstrap import execute_bootstrap
+
+    wizard_result = run_wizard()
+    if wizard_result.plan is None:
         return
 
     assert_live_environment()
-    # User confirmed — execute Stage 1 using passphrase captured in TUI
-    from freeside_installer.tui.app import FreesideInstallerApp
-    execute_stage1(plan, passphrase=getattr(FreesideInstallerApp, "passphrase", ""))
+
+    passphrase = wizard_result.passphrase
+    if not passphrase:
+        passphrase = os.environ.get("LUKS_PASSPHRASE", "").strip()
+    if not passphrase:
+        passphrase = click.prompt("LUKS passphrase", hide_input=True)
+
+    run_safely(execute_bootstrap, wizard_result.plan, passphrase=passphrase)
+
+
+@main.command(name="post-install")
+def post_install() -> None:
+    """Stage 2: Post-boot profile hydration via straylight sync."""
+    assert_installed_environment()
+    from freeside_installer.usecases.hydrate import execute_hydrate
+
+    run_safely(execute_hydrate)
 
 
 if __name__ == "__main__":
