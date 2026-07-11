@@ -24,8 +24,8 @@ class TestBootloaderService:
         
         # Verify kernel and initrd copy commands are in history
         history = self.runner.history
-        assert any("cp" in cmd and "/mnt/target/usr/lib/freeside/linux/kernel/vmlinuz" in cmd for cmd in history)
-        assert any("cp" in cmd and "/mnt/target/usr/lib/freeside/initramfs.cpio" in cmd for cmd in history)
+        assert any("cp" in cmd and "/run/initramfs/live/vmlinuz" in cmd for cmd in history)
+        assert any("cp" in cmd and "/run/initramfs/live/initramfs.cpio.gz" in cmd for cmd in history)
         # Verify loader config directories and copies
         assert any("mkdir" in cmd and "/mnt/target/boot/loader" in cmd for cmd in history)
         assert any("mkdir" in cmd and "/mnt/target/boot/loader/entries" in cmd for cmd in history)

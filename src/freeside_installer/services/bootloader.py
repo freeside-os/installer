@@ -39,14 +39,14 @@ class BootloaderService:
     def deploy_kernel_initramfs(self, target_root: Path, root_partition: str) -> None:
         """Copy kernel and initramfs to target's ESP, and write bootloader configs."""
         # 1. Copy Kernel
-        kernel_src = target_root / "usr" / "lib" / "freeside" / "linux" / "kernel" / "vmlinuz"
+        kernel_src = Path("/run/initramfs/live/vmlinuz")
         kernel_dest = target_root / "boot" / "vmlinuz"
         logger.info("Deploying kernel: %s → %s", kernel_src, kernel_dest)
         self._runner.run(["cp", str(kernel_src), str(kernel_dest)], superuser=True)
 
         # 2. Copy Initramfs
-        initrd_src = target_root / "usr" / "lib" / "freeside" / "initramfs.cpio"
-        initrd_dest = target_root / "boot" / "initramfs.cpio"
+        initrd_src = Path("/run/initramfs/live/initramfs.cpio.gz")
+        initrd_dest = target_root / "boot" / "initramfs.cpio.gz"
         logger.info("Deploying initramfs: %s → %s", initrd_src, initrd_dest)
         self._runner.run(["cp", str(initrd_src), str(initrd_dest)], superuser=True)
 
@@ -70,7 +70,7 @@ class BootloaderService:
         entry_conf = (
             "title   Freeside OS\n"
             "linux   /vmlinuz\n"
-            "initrd  /initramfs.cpio\n"
+            "initrd  /initramfs.cpio.gz\n"
             f"options rd.luks.name={luks_uuid}=freeside_crypt root=/dev/mapper/freeside_crypt rootflags=subvol=@usr_gen0 systemd.mask=sysroot.mount systemd.mask=run-initramfs-live.mount console=ttyS0,115200 earlyprintk=serial,ttyS0,115200\n"
         )
         with tempfile.NamedTemporaryFile(mode="w", delete=False) as f:
