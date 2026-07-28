@@ -71,7 +71,7 @@ class BootloaderService:
             "title   Freeside OS\n"
             "linux   /vmlinuz\n"
             "initrd  /initramfs.cpio.gz\n"
-            f"options rd.luks.name={luks_uuid}=freeside_crypt root=/dev/mapper/freeside_crypt rootflags=subvol=@usr_gen0 systemd.mask=sysroot.mount systemd.mask=run-initramfs-live.mount console=ttyS0,115200 earlyprintk=serial,ttyS0,115200\n"
+            f"options rd.luks.name={luks_uuid}=freeside_crypt root=/dev/mapper/freeside_crypt rootflags=subvol=@usr_gen0 console=ttyS0,115200 earlyprintk=serial,ttyS0,115200\n"
         )
         with tempfile.NamedTemporaryFile(mode="w", delete=False) as f:
             f.write(entry_conf)
