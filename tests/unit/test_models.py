@@ -1,4 +1,4 @@
-"""Unit tests for InstallationPlan models and validation."""
+"""Unit tests for FreesideInstallation models and validation."""
 
 from __future__ import annotations
 
@@ -7,16 +7,16 @@ import pytest
 from freeside_installer.models import (
     CryptoConfig,
     IdentityConfig,
-    InstallationPlan,
+    FreesideInstallation,
     LocaleConfig,
     StorageConfig,
     UserConfig,
 )
 
 
-def make_valid_plan(**overrides) -> InstallationPlan:
-    """Construct a minimal valid InstallationPlan."""
-    plan = InstallationPlan(
+def make_valid_plan(**overrides) -> FreesideInstallation:
+    """Construct a minimal valid FreesideInstallation."""
+    plan = FreesideInstallation(
         storage=StorageConfig(
             efi_partition="/dev/sda1",
             root_partition="/dev/sda2",
@@ -37,7 +37,7 @@ def make_valid_plan(**overrides) -> InstallationPlan:
     return plan
 
 
-class TestInstallationPlanValidation:
+class TestFreesideInstallationValidation:
     def test_valid_plan_passes(self):
         plan = make_valid_plan()
         plan.validate()  # Should not raise
@@ -138,7 +138,7 @@ class TestInstallationPlanValidation:
             plan.validate()
 
     def test_multiple_errors_reported(self):
-        plan = InstallationPlan()  # All defaults, nothing valid
+        plan = FreesideInstallation()  # All defaults, nothing valid
         with pytest.raises(ValueError) as exc_info:
             plan.validate()
         error_msg = str(exc_info.value)

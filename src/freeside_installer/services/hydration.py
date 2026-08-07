@@ -86,9 +86,9 @@ class HydrationService:
     def run_straylight_sync(self, profile: str) -> None:
         """Execute straylight sync --profile <profile>, streaming output."""
         logger.info("Running straylight sync --profile %s", profile)
-        self._runner.run(["straylight", "sync", "--profile", profile], sudo=True)
+        self._runner.run(["straylight", "sync", "--profile", profile], superuser=True)
 
     def disable_hydration_service(self) -> None:
         """Disable freeside-hydrate.service so it doesn't run again."""
         logger.info("Disabling freeside-hydrate.service")
-        self._runner.run(["systemctl", "disable", "freeside-hydrate.service"], sudo=True)
+        self._runner.run(["systemctl", "disable", "freeside-hydrate.service"], superuser=True)

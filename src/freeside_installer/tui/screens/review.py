@@ -24,7 +24,10 @@ class ReviewScreen(Screen):
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
-        yield Static("\n[bold]STEP 5 OF 5 — REVIEW & CONFIRMATION[/bold]\n")
+        is_plan_only = self.app.plan_only
+        step_num = 4 if is_plan_only else 5
+        total_steps = 4 if is_plan_only else 5
+        yield Static(f"\n[bold]STEP {step_num} OF {total_steps} — REVIEW & CONFIRMATION[/bold]\n")
         yield Static(
             "Review your installation blueprint. Press [bold]F2[/bold] to export,\n"
             "[bold]Enter[/bold] to commit and begin installation, or [bold]Esc[/bold] to go back.\n"
@@ -72,7 +75,11 @@ class ReviewScreen(Screen):
 
     def action_commit(self) -> None:
         self.app.result_plan = self.app.plan
-        self.app.exit()
+        if self.app.plan_only:
+            self.app.exit()
+        else:
+            from freeside_installer.tui.screens.installation import InstallationScreen
+            self.app.push_screen(InstallationScreen(dry_run=self.app.dry_run))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "btn-back":

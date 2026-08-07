@@ -21,10 +21,16 @@ class CryptoScreen(Screen):
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         yield Static("\n[bold]STEP 2 OF 5 — CRYPTOGRAPHIC INTERLOCKS[/bold]\n", id="step-label")
-        yield Static(
-            "Set a strong passphrase for your LUKS2 encrypted root volume.\n"
-            "The passphrase is your last-resort decryption key — do not lose it.\n"
-        )
+        if self.app.plan_only:
+            yield Static(
+                "LUKS2 decryption key setup.\n"
+                "[yellow]Note: Passphrase is not saved to the plan TOML file. You can leave this blank.[/yellow]\n"
+            )
+        else:
+            yield Static(
+                "Set a strong passphrase for your LUKS2 encrypted root volume.\n"
+                "The passphrase is your last-resort decryption key — do not lose it.\n"
+            )
         yield Label("Master Passphrase:")
         yield Input(placeholder="Enter passphrase…", password=True, id="passphrase")
         yield Label("Confirm Passphrase:")
@@ -56,12 +62,15 @@ class CryptoScreen(Screen):
         confirm = self.query_one("#passphrase-confirm", Input).value
         error_label = self.query_one("#error-label", Label)
 
+        is_plan_only = self.app.plan_only
         if not passphrase:
-            error_label.update("⚠ Passphrase must not be empty.")
-            return
-        if passphrase != confirm:
-            error_label.update("⚠ Passphrases do not match.")
-            return
+            if not is_plan_only:
+                error_label.update("⚠ Passphrase must not be empty.")
+                return
+        else:
+            if passphrase != confirm:
+                error_label.update("⚠ Passphrases do not match.")
+                return
 
         tpm2 = self.query_one("#tpm2-enroll", Checkbox).value
         self.app.plan.crypto = CryptoConfig(tpm2_enroll=tpm2)

@@ -87,11 +87,16 @@ def _is_mounted(path: Path) -> bool:
         return False
 
 
+from collections.abc import Callable
+
+
 def execute_bootstrap(
     plan: FreesideInstallation,
     *,
     passphrase: str = "",
     dry_run: bool = False,
+    progress_callback: Callable[[int, int, str], None] | None = None,
+    output_callback: Callable[[str], None] | None = None,
 ) -> None:
     """Execute the complete Stage 1 offline bootstrapping pipeline.
 
@@ -107,7 +112,14 @@ def execute_bootstrap(
     assert_live_environment()
     plan.validate()
 
-    runner = CommandRunner(dry_run=dry_run)
+    def report_step(step: int, msg: str) -> None:
+        logger.info("Stage 1 / Step %d: %s", step, msg)
+        if output_callback:
+            output_callback(f"[bold cyan]>>> Step {step}/5: {msg}[/bold cyan]")
+        if progress_callback:
+            progress_callback(step, 5, msg)
+
+    runner = CommandRunner(dry_run=dry_run, output_callback=output_callback)
     storage = StorageService(runner)
     btrfs = BtrfsService(runner)
     seeding = SeedingService(runner)
@@ -121,7 +133,7 @@ def execute_bootstrap(
 
     try:
         # ── Step 1: Storage Setup ─────────────────────────────────────────
-        logger.info("Stage 1 / Step 1: Storage Setup")
+        report_step(1, "Storage setup & LUKS2 encryption")
         if tracker.is_step_completed("storage_setup"):
             # Verify if LUKS mapper is active
             if Path(mapper_device).exists():
@@ -132,12 +144,13 @@ def execute_bootstrap(
         else:
             if plan.storage.format_efi:
                 storage.format_esp(plan.storage.efi_partition)
+            storage.set_root_partition_type(plan.storage.root_partition)
             storage.luks_format(plan.storage.root_partition, passphrase)
             storage.luks_open(plan.storage.root_partition, MAPPER_NAME, passphrase)
             tracker.mark_step_completed("storage_setup")
 
         # ── Step 2: Btrfs Setup ───────────────────────────────────────────
-        logger.info("Stage 1 / Step 2: Btrfs pool & subvolumes")
+        report_step(2, "Btrfs pool & subvolume slicing")
         if tracker.is_step_completed("btrfs_setup"):
             # Check if mount layout is active
             if _is_mounted(TARGET_ROOT) and _is_mounted(TARGET_ROOT / "var"):
@@ -158,7 +171,7 @@ def execute_bootstrap(
             storage.mount_esp(plan.storage.efi_partition, TARGET_ROOT)
 
         # ── Step 3: Seeding ───────────────────────────────────────────────
-        logger.info("Stage 1 / Step 3: Offline core seeding")
+        report_step(3, "Offline core system seeding")
         if tracker.is_step_completed("seeding") and Path(TARGET_ROOT / "usr/bin").exists():
             logger.info("Core system already seeded. Skipping core seeding.")
         else:
@@ -167,7 +180,7 @@ def execute_bootstrap(
             tracker.mark_step_completed("seeding")
 
         # ── Step 4: Provisioning ──────────────────────────────────────────
-        logger.info("Stage 1 / Step 4: Offline declarative provisioning")
+        report_step(4, "Declarative identity & user provisioning")
         if tracker.is_step_completed("provisioning") and Path(TARGET_ROOT / "etc/hostname").exists():
             logger.info("System configuration already provisioned. Skipping provisioning.")
         else:
@@ -196,12 +209,12 @@ def execute_bootstrap(
             tracker.mark_step_completed("provisioning")
 
         # ── Step 5: Bootloader & TPM2 ─────────────────────────────────────
-        logger.info("Stage 1 / Step 5: Bootloader & hardware keys")
-        if tracker.is_step_completed("bootloader_setup") and Path(TARGET_ROOT / "boot/loader/entries/freeside.conf").exists():
+        report_step(5, "Bootloader configuration & TPM2 enrollment")
+        if tracker.is_step_completed("bootloader_setup") and Path(TARGET_ROOT / "boot/EFI/Linux/freeside.efi").exists():
             logger.info("Bootloader already configured. Skipping bootloader setup.")
         else:
             bootloader.install_systemd_boot(TARGET_ROOT)
-            bootloader.deploy_kernel_initramfs(TARGET_ROOT, plan.storage.root_partition)
+            bootloader.deploy_uki(TARGET_ROOT)
             if plan.crypto.tpm2_enroll:
                 bootloader.enroll_tpm2(plan.storage.root_partition)
             tracker.mark_step_completed("bootloader_setup")
@@ -210,6 +223,11 @@ def execute_bootstrap(
         tracker.clear()
 
     finally:
-        # Always clean up active mounts and close LUKS mappers to keep environment clean
-        storage.close_all()
+        # Always clean up active mounts and close LUKS mappers in dependency order:
+        # 1. Unmount ESP partition (/mnt/freeside-target/boot)
+        # 2. Unmount Btrfs target layout & pool subvolumes (/mnt/freeside-target, /var, /home)
+        # 3. Close LUKS mappers (/dev/mapper/freeside_crypt)
+        storage.unmount_all()
         btrfs.unmount_all()
+        storage.close_mappers()
+

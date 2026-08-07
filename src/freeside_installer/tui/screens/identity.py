@@ -23,7 +23,10 @@ class IdentityScreen(Screen):
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
-        yield Static("\n[bold]STEP 3 OF 5 — IDENTITY & COWBOY REGISTRATION[/bold]\n")
+        is_plan_only = self.app.plan_only
+        step_num = 2 if is_plan_only else 3
+        total_steps = 4 if is_plan_only else 5
+        yield Static(f"\n[bold]STEP {step_num} OF {total_steps} — IDENTITY & COWBOY REGISTRATION[/bold]\n")
         yield Label("Hostname:")
         yield Input(placeholder="wintermute", id="hostname")
         yield Static("")

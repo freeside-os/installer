@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import subprocess
-
+from freeside_installer.services.runner import CommandRunner
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
@@ -44,7 +43,8 @@ class PartitionsScreen(Screen):
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         yield Static(MOTD, id="motd")
-        yield Static("\n[bold]STEP 1 OF 5 — PARTITION STRATEGY[/bold]\n", id="step-label")
+        total_steps = 4 if self.app.plan_only else 5
+        yield Static(f"\n[bold]STEP 1 OF {total_steps} — PARTITION STRATEGY[/bold]\n", id="step-label")
         yield Static("Select block devices for EFI and root. Press [bold]C[/bold] to launch cfdisk.\n")
         yield DataTable(id="device-table", cursor_type="row")
         yield Static("")
@@ -98,10 +98,11 @@ class PartitionsScreen(Screen):
 
     def action_launch_cfdisk(self) -> None:
         """Suspend TUI, launch cfdisk, then re-enumerate devices on return."""
+        runner = CommandRunner()
         with self.app.suspend():
             try:
-                subprocess.run(["cfdisk"], check=False)
-            except FileNotFoundError:
+                runner.run(["cfdisk"], check=False, superuser=True)
+            except Exception:
                 pass
         self._load_devices()
 
@@ -122,5 +123,9 @@ class PartitionsScreen(Screen):
             format_efi=format_efi,
             create_btrfs_home_subvolume=btrfs_home,
         )
-        from freeside_installer.tui.screens.crypto import CryptoScreen
-        self.app.push_screen(CryptoScreen())
+        if self.app.plan_only:
+            from freeside_installer.tui.screens.identity import IdentityScreen
+            self.app.push_screen(IdentityScreen())
+        else:
+            from freeside_installer.tui.screens.crypto import CryptoScreen
+            self.app.push_screen(CryptoScreen())

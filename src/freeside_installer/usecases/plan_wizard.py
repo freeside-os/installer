@@ -1,19 +1,16 @@
-"""Plan wizard use case: Interactive TUI → InstallationPlan."""
+"""Plan wizard use case: Interactive TUI → FreesideInstallation."""
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
-from freeside_installer.models import InstallationPlan
+from freeside_installer.models import FreesideInstallation, WizardResult
 
 logger = logging.getLogger(__name__)
 
-PLAN_ONLY_EXPORT_PATH = Path("/tmp/installation-plan.toml")
 
-
-def run_wizard(*, plan_only: bool = False) -> InstallationPlan | None:
-    """Launch the interactive TUI wizard and return the resulting plan.
+def run_wizard(*, plan_only: bool = False, dry_run: bool = False) -> WizardResult:
+    """Launch the interactive TUI wizard and return the resulting plan and passphrase.
 
     Walks the user through all wizard screens:
       1. Partition strategy selection
@@ -23,27 +20,19 @@ def run_wizard(*, plan_only: bool = False) -> InstallationPlan | None:
       5. Review & confirmation
 
     Args:
-        plan_only: If True, exports plan to /tmp/installation-plan.toml
-                   instead of returning it for Stage 1 execution.
+      plan_only: If True, indicates the run is only planning and the passphrase is optional.
+      dry_run: If True, executes installation commands in dry-run mode.
 
     Returns:
-        The validated InstallationPlan if the user confirmed execution,
-        or None if the user quit or plan_only mode was used.
+      A WizardResult object containing the validated FreesideInstallation and passphrase.
     """
     from freeside_installer.tui.app import FreesideInstallerApp
-    from freeside_installer.plan_io import write_plan
 
-    app = FreesideInstallerApp(mode="wizard", plan_only=plan_only)
+    app = FreesideInstallerApp(mode="wizard", plan_only=plan_only, dry_run=dry_run)
     app.run()
 
-    result = getattr(app, "result_plan", None)
-    if result is None:
+    if app.result_plan is None:
         logger.info("Wizard exited without confirmation.")
-        return None
+        return WizardResult()
 
-    if plan_only:
-        write_plan(result, PLAN_ONLY_EXPORT_PATH)
-        logger.info("Plan exported to %s", PLAN_ONLY_EXPORT_PATH)
-        return None
-
-    return result
+    return app.get_result()

@@ -87,27 +87,16 @@ def apply(plan_path: str, passphrase_file: str | None) -> None:
         passphrase = click.prompt("LUKS passphrase", hide_input=True)
 
     run_safely(execute_bootstrap, installation_config, passphrase=passphrase)
+    click.echo("\n[+] Stage 1 installation complete. Please restart the system to continue the installation.")
 
 
 @main.command()
-def install() -> None:
-    """Run the TUI wizard and immediately execute the installation (plan + apply)."""
+@click.option("--dry-run", is_flag=True, help="Execute installation commands in dry-run mode.")
+def install(dry_run: bool) -> None:
+    """Run the TUI wizard and execute the installation (plan + apply)."""
     from freeside_installer.usecases.plan_wizard import run_wizard
-    from freeside_installer.usecases.bootstrap import execute_bootstrap
 
-    wizard_result = run_wizard()
-    if wizard_result.plan is None:
-        return
-
-    assert_live_environment()
-
-    passphrase = wizard_result.passphrase
-    if not passphrase:
-        passphrase = os.environ.get("LUKS_PASSPHRASE", "").strip()
-    if not passphrase:
-        passphrase = click.prompt("LUKS passphrase", hide_input=True)
-
-    run_safely(execute_bootstrap, wizard_result.plan, passphrase=passphrase)
+    run_wizard(plan_only=False, dry_run=dry_run)
 
 
 @main.command(name="post-install")

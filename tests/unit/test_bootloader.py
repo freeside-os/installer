@@ -18,17 +18,16 @@ class TestBootloaderService:
         self.boot.install_systemd_boot(Path("/mnt/target"))
         assert any("bootctl" in cmd for cmd in self.runner.history)
 
-    @patch("freeside_installer.services.bootloader.BootloaderService._get_luks_uuid", return_value="1234-5678")
-    def test_deploy_kernel_initramfs(self, mock_uuid):
-        self.boot.deploy_kernel_initramfs(Path("/mnt/target"), "/dev/sda2")
+    @patch("pathlib.Path.glob", return_value=[Path("/mnt/target/usr/lib/kernel/uki-7.1.3.efi")])
+    def test_deploy_uki(self, mock_glob):
+        self.boot.deploy_uki(Path("/mnt/target"))
         
-        # Verify kernel and initrd copy commands are in history
+        # Verify UKI copy commands are in history
         history = self.runner.history
-        assert any("cp" in cmd and "/run/initramfs/live/vmlinuz" in cmd for cmd in history)
-        assert any("cp" in cmd and "/run/initramfs/live/initramfs.cpio.gz" in cmd for cmd in history)
-        # Verify loader config directories and copies
+        assert any("cp" in cmd and "/mnt/target/usr/lib/kernel/uki-7.1.3.efi" in cmd and "/mnt/target/boot/EFI/Linux/freeside.efi" in cmd for cmd in history)
+        assert any("cp" in cmd and "/mnt/target/usr/lib/kernel/uki-7.1.3.efi" in cmd and "/mnt/target/boot/EFI/BOOT/BOOTX64.EFI" in cmd for cmd in history)
+        # Verify loader config directory
         assert any("mkdir" in cmd and "/mnt/target/boot/loader" in cmd for cmd in history)
-        assert any("mkdir" in cmd and "/mnt/target/boot/loader/entries" in cmd for cmd in history)
 
     def test_enroll_tpm2(self):
         self.boot.enroll_tpm2("/dev/sda2")

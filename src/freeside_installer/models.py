@@ -70,8 +70,8 @@ class LocaleConfig:
 
 
 @dataclass
-class InstallationPlan:
-    """Complete installation plan, serializable to/from TOML."""
+class FreesideInstallation:
+    """Complete installation configuration, serializable to/from TOML."""
 
     storage: StorageConfig = field(default_factory=StorageConfig)
     crypto: CryptoConfig = field(default_factory=CryptoConfig)
@@ -80,7 +80,7 @@ class InstallationPlan:
     localization: LocaleConfig = field(default_factory=LocaleConfig)
 
     def validate(self) -> None:
-        """Validate the plan, raising ValueError with descriptive messages on failure."""
+        """Validate the installation configuration, raising ValueError with descriptive messages on failure."""
         errors: list[str] = []
 
         # Storage validation
@@ -122,4 +122,12 @@ class InstallationPlan:
             errors.append("user.home_dir must not be empty")
 
         if errors:
-            raise ValueError("InstallationPlan validation failed:\n" + "\n".join(f"  - {e}" for e in errors))
+            raise ValueError("FreesideInstallation validation failed:\n" + "\n".join(f"  - {e}" for e in errors))
+
+
+@dataclass
+class WizardResult:
+    """Result of the interactive TUI wizard run."""
+
+    plan: FreesideInstallation | None = None
+    passphrase: str = ""

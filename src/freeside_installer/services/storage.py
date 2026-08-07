@@ -8,11 +8,16 @@ cleanup is self-contained.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 from freeside_installer.services.runner import CommandRunner
 
 logger = logging.getLogger(__name__)
+
+# GPT partition type UUID for Linux root (x86-64) per Discoverable Partitions Spec.
+# systemd-gpt-auto-generator uses this to auto-discover the root partition.
+LINUX_ROOT_X86_64_TYPE = "4f68bce3-e8cd-4db1-96e7-fbcaf984b709"
 
 
 class StorageService:
@@ -46,12 +51,38 @@ class StorageService:
         self._runner.run(["mkfs.vfat", "-F32", device], superuser=True)
 
     def mount_esp(self, device: str, target_root: Path) -> None:
-        """Mount the EFI System Partition to target_root/boot."""
+        """Mount the EFI System Partition to target_root/boot with secure permissions."""
         boot_dir = target_root / "boot"
         logger.info("Mounting ESP %s → %s", device, boot_dir)
         self._runner.run(["mkdir", "-p", str(boot_dir)], superuser=True)
-        self._runner.run(["mount", device, str(boot_dir)], superuser=True)
+        self._runner.run(
+            ["mount", "-o", "umask=0077,shortname=winnt", device, str(boot_dir)],
+            superuser=True,
+        )
         self._active_mounts.append(boot_dir)
+
+    def set_root_partition_type(self, device: str) -> None:
+        """Set GPT partition type to Linux root (x86-64) for auto-discovery.
+
+        Uses sfdisk to set the Discoverable Partitions Specification type UUID
+        so systemd-gpt-auto-generator can find and mount the root partition
+        without explicit kernel cmdline parameters.
+        """
+        match = re.match(r"^(/dev/(?:sd[a-z]+|nvme\d+n\d+|vd[a-z]+))p?(\d+)$", device)
+        if not match:
+            raise ValueError(
+                f"Cannot parse disk and partition number from device: {device!r}"
+            )
+        disk, partnum = match.group(1), match.group(2)
+        logger.info(
+            "Setting GPT type on %s partition %s to Linux root (x86-64): %s",
+            disk, partnum, LINUX_ROOT_X86_64_TYPE,
+        )
+        self._runner.run(
+            ["sfdisk", "--part-type", disk, partnum, LINUX_ROOT_X86_64_TYPE],
+            superuser=True,
+        )
+
 
     def luks_format(self, device: str, passphrase: str) -> None:
         """Initialize LUKS2 encryption with argon2id on a partition."""
@@ -85,8 +116,8 @@ class StorageService:
         if mapper_name in self._active_mappers:
             self._active_mappers.remove(mapper_name)
 
-    def close_all(self) -> None:
-        """Close all active mappers and unmount any active ESP mounts."""
+    def unmount_all(self) -> None:
+        """Unmount any active ESP mounts in reverse order."""
         for mount in reversed(list(self._active_mounts)):
             try:
                 self._runner.run(["umount", str(mount)], superuser=True, check=False)
@@ -94,8 +125,16 @@ class StorageService:
                 pass
         self._active_mounts.clear()
 
+    def close_mappers(self) -> None:
+        """Close all active LUKS mappers in reverse order."""
         for mapper in reversed(list(self._active_mappers)):
             try:
                 self.luks_close(mapper)
             except Exception:
                 logger.warning("Failed to close LUKS mapper: %s", mapper)
+
+    def close_all(self) -> None:
+        """Unmount active ESP mounts and close all active mappers."""
+        self.unmount_all()
+        self.close_mappers()
+

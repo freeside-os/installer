@@ -12,6 +12,7 @@ Set FREESIDE_INSTALLER_UNSAFE=1 to bypass guards (for QEMU testing).
 from __future__ import annotations
 
 import os
+import socket
 import subprocess
 from pathlib import Path
 
@@ -43,6 +44,14 @@ def _cmdline_contains(token: str) -> bool:
         return False
 
 
+def _hostname() -> str:
+    """Read the system hostname."""
+    try:
+        return socket.gethostname()
+    except Exception:
+        return "unknown"
+
+
 def _is_bypass_enabled() -> bool:
     """Check if the safety bypass environment variable is set."""
     return os.environ.get("FREESIDE_INSTALLER_UNSAFE", "") == "1"
@@ -52,8 +61,8 @@ def assert_live_environment() -> None:
     """Abort Stage 1 unless running from a Freeside Live ISO.
 
     Detection: root (/) is mounted from squashfs or tmpfs, OR
-    /proc/cmdline contains 'freeside.live'. Bypassable with
-    FREESIDE_INSTALLER_UNSAFE=1 for QEMU testing.
+    /proc/cmdline contains 'freeside.live', OR hostname is 'freeside-live'.
+    Bypassable with FREESIDE_INSTALLER_UNSAFE=1 for QEMU testing.
     """
     if _is_bypass_enabled():
         return
@@ -63,10 +72,12 @@ def assert_live_environment() -> None:
         return
     if _cmdline_contains("freeside.live"):
         return
+    if _hostname() == "freeside-live":
+        return
 
     raise InstallerEnvironmentError(
         "Stage 1 must run from a Freeside Live ISO "
-        f"(root fstype is '{fstype}', expected squashfs or tmpfs). "
+        f"(root fstype is '{fstype}', expected squashfs or tmpfs, or hostname 'freeside-live'). "
         "Set FREESIDE_INSTALLER_UNSAFE=1 to bypass."
     )
 
@@ -83,7 +94,7 @@ def assert_installed_environment() -> None:
     fstype = _root_fstype()
 
     # Must NOT be a live environment
-    if fstype in ("squashfs", "tmpfs"):
+    if fstype in ("squashfs", "tmpfs") or _hostname() == "freeside-live":
         raise InstallerEnvironmentError(
             "Stage 2 (--finish-install) cannot run from a Live ISO. "
             "Boot into the installed system first."

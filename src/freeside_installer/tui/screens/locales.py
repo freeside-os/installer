@@ -28,7 +28,10 @@ class LocalesScreen(Screen):
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
-        yield Static("\n[bold]STEP 4 OF 5 — LOCALES & TIMEZONE[/bold]\n")
+        is_plan_only = self.app.plan_only
+        step_num = 3 if is_plan_only else 4
+        total_steps = 4 if is_plan_only else 5
+        yield Static(f"\n[bold]STEP {step_num} OF {total_steps} — SYSTEM LOCALE & TIMEZONE[/bold]\n", id="step-label")
         yield Label("Timezone: (type to filter)")
         yield FilterSelect(
             options=self._timezones,

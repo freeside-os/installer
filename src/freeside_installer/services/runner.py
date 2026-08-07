@@ -2,7 +2,7 @@
 
 CommandRunner is a service-level dependency injected into all other services.
 It provides:
-  - Optional sudo elevation per command
+  - Optional superuser elevation per command
   - Dry-run mode (logs commands without executing)
   - Structured logging and error context
   - stdin piping for passphrase-based commands (e.g., cryptsetup)
@@ -27,19 +27,27 @@ class InstallerError(Exception):
         super().__init__(f"Command failed (rc={returncode}): {cmd_str}\n{stderr}")
 
 
+from collections.abc import Callable
+
 class CommandRunner:
-    """Executes shell commands with optional sudo elevation and dry-run support.
+    """Executes shell commands with optional superuser elevation and dry-run support.
 
     All installer services receive a shared CommandRunner instance,
     ensuring consistent logging, elevation policy, and testability.
 
     Usage:
         runner = CommandRunner(dry_run=False)
-        runner.run(["mkfs.vfat", "-F32", "/dev/nvme0n1p1"], sudo=True)
+        runner.run(["mkfs.vfat", "-F32", "/dev/nvme0n1p1"], superuser=True)
     """
 
-    def __init__(self, *, dry_run: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        dry_run: bool = False,
+        output_callback: Callable[[str], None] | None = None,
+    ) -> None:
         self.dry_run = dry_run
+        self.output_callback = output_callback
         self._executed_commands: list[list[str]] = []
 
     @property
@@ -53,8 +61,9 @@ class CommandRunner:
         *,
         check: bool = True,
         capture: bool = False,
-        sudo: bool = False,
+        superuser: bool = False,
         stdin_data: str | None = None,
+        output_callback: Callable[[str], None] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         """Execute a shell command.
 
@@ -62,8 +71,9 @@ class CommandRunner:
             cmd: Command and arguments to execute.
             check: If True, raise InstallerError on non-zero exit.
             capture: If True, capture stdout/stderr instead of streaming.
-            sudo: If True, prefix with 'sudo'.
+            superuser: If True, prefix with 'run0'.
             stdin_data: Optional data to pipe to stdin.
+            output_callback: Optional output streaming callback.
 
         Returns:
             CompletedProcess result.
@@ -71,12 +81,18 @@ class CommandRunner:
         Raises:
             InstallerError: If check=True and the command exits non-zero.
         """
-        effective_cmd = (["sudo"] + cmd) if sudo else cmd
+        cb = output_callback or self.output_callback
+        effective_cmd = (["run0"] + cmd) if superuser else cmd
         self._executed_commands.append(effective_cmd)
 
         cmd_str = " ".join(effective_cmd)
+        if cb:
+            cb(f"$ {cmd_str}")
+
         if self.dry_run:
             logger.info("[DRY-RUN] Would execute: %s", cmd_str)
+            if cb:
+                cb(f"[DRY-RUN] Executed: {cmd_str}")
             return subprocess.CompletedProcess(
                 args=effective_cmd, returncode=0, stdout="", stderr=""
             )
@@ -89,7 +105,17 @@ class CommandRunner:
             input=stdin_data,
         )
 
+        if cb:
+            if result.stdout:
+                for line in result.stdout.splitlines():
+                    cb(line)
+            if result.stderr:
+                for line in result.stderr.splitlines():
+                    cb(f"[err] {line}")
+
         if check and result.returncode != 0:
+            if cb:
+                cb(f"[ERROR] Command failed with exit code {result.returncode}")
             raise InstallerError(
                 effective_cmd,
                 result.returncode,

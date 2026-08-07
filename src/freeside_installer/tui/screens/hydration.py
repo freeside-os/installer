@@ -27,7 +27,7 @@ class HydrationScreen(Screen):
             "  ─────────────────────────────────  [bold][STAGE 2][/bold]\n"
         )
 
-        plan = getattr(self.app, "plan", None)
+        plan = self.app.plan
         if plan:
             yield Static(
                 f"Hardware Target: [bold]{plan.identity.hostname}[/bold] "
@@ -84,9 +84,9 @@ class HydrationScreen(Screen):
         log = self.query_one("#sync-log", RichLog)
         status = self.query_one("#status-label", Static)
         try:
-            from freeside_installer.usecases.stage2 import execute_stage2
+            from freeside_installer.usecases.hydrate import execute_hydrate
             status.update("[yellow]Running Stage 2 hydration…[/yellow]")
-            execute_stage2()
+            execute_hydrate()
             log.write("[green]✓ Hydration complete. Please reboot.[/green]")
             status.update("[green]✓ Done[/green]")
         except Exception as exc:

@@ -8,7 +8,7 @@ from pathlib import Path
 from freeside_installer.models import (
     CryptoConfig,
     IdentityConfig,
-    InstallationPlan,
+    FreesideInstallation,
     LocaleConfig,
     StorageConfig,
     UserConfig,
@@ -16,8 +16,8 @@ from freeside_installer.models import (
 from freeside_installer.plan_io import PLAN_HEADER, read_plan, write_plan
 
 
-def make_valid_plan() -> InstallationPlan:
-    return InstallationPlan(
+def make_valid_plan() -> FreesideInstallation:
+    return FreesideInstallation(
         storage=StorageConfig(
             efi_partition="/dev/sda1",
             root_partition="/dev/sda2",

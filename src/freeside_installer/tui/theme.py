@@ -38,8 +38,9 @@ Button:hover {
 }
 
 Button:focus {
-    background: #1a4a1a;
-    border: solid #00ff41;
+    background: #003811;
+    color: #39ff14;
+    border: double #00ff41;
     text-style: bold;
 }
 
@@ -55,6 +56,13 @@ Button.-primary:hover {
     border: solid #00ff41;
 }
 
+Button.-primary:focus {
+    background: #005511;
+    color: #ffffff;
+    border: double #00ff41;
+    text-style: bold;
+}
+
 /* Input fields */
 Input {
     background: #060f06;
@@ -63,8 +71,43 @@ Input {
 }
 
 Input:focus {
-    border: solid #00ff41;
+    background: #0d2a0d;
+    border: double #00ff41;
     color: #39ff14;
+    text-style: bold;
+}
+
+/* Checkbox & Radio Buttons */
+Checkbox {
+    background: #060f06;
+    color: #00e040;
+    padding: 0 1;
+}
+
+Checkbox:focus {
+    background: #0d2a0d;
+    color: #39ff14;
+    text-style: bold;
+}
+
+RadioButton {
+    background: #060f06;
+    color: #00e040;
+}
+
+RadioButton:focus {
+    background: #0d2a0d;
+    color: #39ff14;
+    text-style: bold;
+}
+
+RadioSet {
+    border: solid #1a3a1a;
+    background: #060f06;
+}
+
+RadioSet:focus {
+    border: double #00ff41;
 }
 
 /* Labels */
@@ -85,8 +128,15 @@ DataTable > .datatable--header {
 }
 
 DataTable > .datatable--cursor {
-    background: #1a4a1a;
-    color: #39ff14;
+    background: #00ff41;
+    color: #051405;
+    text-style: bold;
+}
+
+DataTable:focus > .datatable--cursor {
+    background: #39ff14;
+    color: #000000;
+    text-style: bold;
 }
 
 DataTable > .datatable--even-row {
@@ -98,6 +148,16 @@ DataTable > .datatable--odd-row {
 }
 
 /* Select / OptionList */
+Select {
+    background: #060f06;
+    border: solid #1a3a1a;
+}
+
+Select:focus {
+    border: double #00ff41;
+    background: #0d2a0d;
+}
+
 OptionList {
     background: #060f06;
     color: #00e040;
@@ -105,8 +165,15 @@ OptionList {
 }
 
 OptionList > .option-list--option-highlighted {
-    background: #1a4a1a;
-    color: #39ff14;
+    background: #00ff41;
+    color: #051405;
+    text-style: bold;
+}
+
+OptionList:focus > .option-list--option-highlighted {
+    background: #39ff14;
+    color: #000000;
+    text-style: bold;
 }
 
 /* Switch */
@@ -135,14 +202,25 @@ RichLog {
     border: solid #1a3a1a;
 }
 
+RichLog:focus {
+    border: double #00ff41;
+}
+
 /* Progress bars */
 ProgressBar {
     color: #00ff41;
     background: #0d1a0d;
+    height: 1;
 }
 
 ProgressBar > .bar--complete {
     color: #39ff14;
+    background: #00ff41;
+}
+
+ProgressBar > .bar--bar {
+    color: #00ff41;
+    background: #0d2a0d;
 }
 
 /* Rule / separators */
@@ -166,4 +244,5 @@ Rule {
 .dim {
     color: #005520;
 }
+
 """

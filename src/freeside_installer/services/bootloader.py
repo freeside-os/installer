@@ -36,23 +36,43 @@ class BootloaderService:
             superuser=True,
         )
 
-    def deploy_kernel_initramfs(self, target_root: Path, root_partition: str) -> None:
-        """Copy kernel and initramfs to target's ESP, and write bootloader configs."""
-        # 1. Copy Kernel
-        kernel_src = Path("/run/initramfs/live/vmlinuz")
-        kernel_dest = target_root / "boot" / "vmlinuz"
-        logger.info("Deploying kernel: %s → %s", kernel_src, kernel_dest)
-        self._runner.run(["cp", str(kernel_src), str(kernel_dest)], superuser=True)
+    def deploy_uki(self, target_root: Path) -> None:
+        """Discover pre-assembled UKI PE binary in target rootfs and deploy to ESP.
 
-        # 2. Copy Initramfs
-        initrd_src = Path("/run/initramfs/live/initramfs.cpio.gz")
-        initrd_dest = target_root / "boot" / "initramfs.cpio.gz"
-        logger.info("Deploying initramfs: %s → %s", initrd_src, initrd_dest)
-        self._runner.run(["cp", str(initrd_src), str(initrd_dest)], superuser=True)
+        No loader entries are created — systemd-boot auto-discovers UKIs
+        in /EFI/Linux/ as Type #2 boot entries. Root discovery is handled
+        by systemd-gpt-auto-generator via the Discoverable Partitions Spec.
+        """
+        # 1. Search for pre-compiled UKI under target's /usr/lib/kernel/
+        kernel_dir = target_root / "usr" / "lib" / "kernel"
+        uki_candidates = list(kernel_dir.glob("uki-*.efi")) + list(kernel_dir.glob("*.efi"))
+        if not uki_candidates:
+            uki_candidates = list((target_root / "boot").glob("*.efi"))
 
-        # 3. Create loader.conf
+        if not uki_candidates:
+            if self._runner.dry_run:
+                uki_src = kernel_dir / "uki-7.1.3.efi"
+            else:
+                raise RuntimeError(f"No UKI binary (.efi) found under {kernel_dir}")
+        else:
+            uki_src = uki_candidates[0]
+        logger.info("Discovered UKI binary: %s", uki_src)
+
+        # 2. Create ESP target directories
+        esp_linux_dir = target_root / "boot" / "EFI" / "Linux"
+        esp_boot_dir = target_root / "boot" / "EFI" / "BOOT"
+        self._runner.run(["mkdir", "-p", str(esp_linux_dir)], superuser=True)
+        self._runner.run(["mkdir", "-p", str(esp_boot_dir)], superuser=True)
+
+        # 3. Copy UKI binary to ESP
+        uki_linux_dest = esp_linux_dir / "freeside.efi"
+        logger.info("Deploying UKI to ESP Linux directory: %s → %s", uki_src, uki_linux_dest)
+        self._runner.run(["cp", str(uki_src), str(uki_linux_dest)], superuser=True)
+
+        # 4. Create minimal loader.conf (just timeout, no default needed —
+        #    systemd-boot auto-discovers UKIs in /EFI/Linux/)
         import tempfile
-        loader_conf = "default freeside\ntimeout 3\n"
+        loader_conf = "timeout 3\n"
         with tempfile.NamedTemporaryFile(mode="w", delete=False) as f:
             f.write(loader_conf)
             loader_tmp = Path(f.name)
@@ -62,45 +82,6 @@ class BootloaderService:
         finally:
             if loader_tmp.exists():
                 loader_tmp.unlink()
-
-        # 4. Resolve LUKS UUID
-        luks_uuid = self._get_luks_uuid(root_partition)
-
-        # 5. Create loader entry freeside.conf
-        entry_conf = (
-            "title   Freeside OS\n"
-            "linux   /vmlinuz\n"
-            "initrd  /initramfs.cpio.gz\n"
-            f"options rd.luks.name={luks_uuid}=freeside_crypt root=/dev/mapper/freeside_crypt rootflags=subvol=@usr_gen0 console=ttyS0,115200 earlyprintk=serial,ttyS0,115200\n"
-        )
-        with tempfile.NamedTemporaryFile(mode="w", delete=False) as f:
-            f.write(entry_conf)
-            entry_tmp = Path(f.name)
-        try:
-            self._runner.run(["mkdir", "-p", f"{target_root}/boot/loader/entries"], superuser=True)
-            self._runner.run(["cp", str(entry_tmp), f"{target_root}/boot/loader/entries/freeside.conf"], superuser=True)
-        finally:
-            if entry_tmp.exists():
-                entry_tmp.unlink()
-
-    def _get_luks_uuid(self, device: str) -> str:
-        """Retrieve the UUID of the LUKS partition."""
-        if self._runner.dry_run:
-            return "12345678-abcd-1234-abcd-1234567890ab"
-
-        # Try block devices enum first
-        from freeside_installer.utils.block_devices import enumerate_block_devices
-        for dev in enumerate_block_devices():
-            if dev.path == device and dev.uuid:
-                return dev.uuid
-
-        # Fallback to cryptsetup
-        res = self._runner.run(
-            ["cryptsetup", "luksUUID", device],
-            superuser=True,
-            capture=True,
-        )
-        return res.stdout.strip()
 
     def enroll_tpm2(self, device: str) -> None:
         """Enroll TPM2 hardware keys for automatic LUKS2 unsealing."""
@@ -114,3 +95,4 @@ class BootloaderService:
             ],
             superuser=True,
         )
+

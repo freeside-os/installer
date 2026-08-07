@@ -69,6 +69,15 @@ class BtrfsService:
                 superuser=True,
             )
 
+        # Set @usr_gen0 as the default mount target for GPT auto-discovery.
+        # Without this, a bare 'mount /dev/mapper/...' would mount subvolid=5
+        # (the pool root) instead of the @usr_gen0 generation subvolume.
+        logger.info("Setting @usr_gen0 as default Btrfs subvolume")
+        self._runner.run(
+            ["btrfs", "subvolume", "set-default", str(mountpoint / "@usr_gen0")],
+            superuser=True,
+        )
+
     def mount_target_layout(
         self, device: str, target_root: Path, *, create_home: bool = False
     ) -> None:

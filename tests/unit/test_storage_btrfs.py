@@ -28,6 +28,16 @@ class TestStorageService:
         assert "--batch-mode" in cmd
         assert "/dev/sda2" in cmd
 
+    def test_set_root_partition_type_sda(self):
+        self.storage.set_root_partition_type("/dev/sda2")
+        cmd = self.runner.history[0]
+        assert cmd == ["run0", "sfdisk", "--part-type", "/dev/sda", "2", "4f68bce3-e8cd-4db1-96e7-fbcaf984b709"]
+
+    def test_set_root_partition_type_nvme(self):
+        self.storage.set_root_partition_type("/dev/nvme0n1p2")
+        cmd = self.runner.history[0]
+        assert cmd == ["run0", "sfdisk", "--part-type", "/dev/nvme0n1", "2", "4f68bce3-e8cd-4db1-96e7-fbcaf984b709"]
+
     def test_luks_open_tracks_mapper(self):
         self.storage.luks_open("/dev/sda2", "freeside_crypt", "pass")
         assert "freeside_crypt" in self.storage.active_mappers
@@ -69,8 +79,19 @@ class TestStorageService:
         assert "umount" in umount_cmd
         assert "/mnt/target/boot" in umount_cmd
 
+    def test_unmount_all_clears_esp_mounts(self):
+        self.storage.mount_esp("/dev/sda1", Path("/mnt/target"))
+        self.storage.unmount_all()
+        assert self.storage._active_mounts == []
+
+    def test_close_mappers_clears_mappers(self):
+        self.storage.luks_open("/dev/sda2", "mapper1", "pass")
+        self.storage.close_mappers()
+        assert self.storage.active_mappers == []
+
 
 class TestBtrfsService:
+
     def setup_method(self):
         self.runner = CommandRunner(dry_run=True)
         self.btrfs = BtrfsService(self.runner)
@@ -86,9 +107,12 @@ class TestBtrfsService:
     def test_create_subvolumes_basic(self):
         self.btrfs.create_subvolumes(Path("/mnt/pool"))
         cmds = self.runner.history
-        subvols = [c[-1] for c in cmds if "subvolume" in c]
+        subvols = [c[-1] for c in cmds if "subvolume" in c and "create" in c]
         assert any("@usr_gen0" in s for s in subvols)
         assert any("@var" in s for s in subvols)
+        set_default_cmds = [c for c in cmds if "set-default" in c]
+        assert len(set_default_cmds) == 1
+        assert "@usr_gen0" in set_default_cmds[0][-1]
 
     def test_create_subvolumes_with_home(self):
         self.btrfs.create_subvolumes(Path("/mnt/pool"), create_home=True)

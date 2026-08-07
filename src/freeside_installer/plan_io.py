@@ -1,4 +1,4 @@
-"""TOML serialization and deserialization for InstallationPlan."""
+"""TOML serialization and deserialization for FreesideInstallation."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import tomli_w
 from freeside_installer.models import (
     CryptoConfig,
     IdentityConfig,
-    InstallationPlan,
+    FreesideInstallation,
     LocaleConfig,
     StorageConfig,
     UserConfig,
@@ -22,8 +22,8 @@ PLAN_HEADER = (
 )
 
 
-def _plan_to_dict(plan: InstallationPlan) -> dict:
-    """Convert an InstallationPlan to a plain dict for TOML serialization."""
+def _plan_to_dict(plan: FreesideInstallation) -> dict:
+    """Convert a FreesideInstallation to a plain dict for TOML serialization."""
     return {
         "storage": {
             "efi_partition": plan.storage.efi_partition,
@@ -53,8 +53,8 @@ def _plan_to_dict(plan: InstallationPlan) -> dict:
     }
 
 
-def write_plan(plan: InstallationPlan, path: Path) -> None:
-    """Serialize an InstallationPlan to a TOML file.
+def write_plan(plan: FreesideInstallation, path: Path) -> None:
+    """Serialize a FreesideInstallation to a TOML file.
 
     Writes atomically via a temp file + rename to avoid partial writes.
     Prepends the FREESIDE BLUEPRINT header comment.
@@ -67,8 +67,8 @@ def write_plan(plan: InstallationPlan, path: Path) -> None:
     tmp_path.replace(path)
 
 
-def read_plan(path: Path) -> InstallationPlan:
-    """Deserialize a TOML file into a validated InstallationPlan."""
+def read_plan(path: Path) -> FreesideInstallation:
+    """Deserialize a TOML file into a validated FreesideInstallation."""
     with open(path, "rb") as f:
         data = tomllib.load(f)
 
@@ -78,7 +78,7 @@ def read_plan(path: Path) -> InstallationPlan:
     user_data = data.get("user", {})
     locale_data = data.get("localization", {})
 
-    plan = InstallationPlan(
+    plan = FreesideInstallation(
         storage=StorageConfig(
             efi_partition=storage_data.get("efi_partition", ""),
             root_partition=storage_data.get("root_partition", ""),

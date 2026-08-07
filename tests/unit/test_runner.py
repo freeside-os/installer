@@ -20,10 +20,10 @@ class TestCommandRunnerDryRun:
         runner.run(["echo", "b"])
         assert runner.history == [["echo", "a"], ["echo", "b"]]
 
-    def test_sudo_prefix_in_dry_run(self):
+    def test_superuser_prefix_in_dry_run(self):
         runner = CommandRunner(dry_run=True)
-        runner.run(["mkfs.vfat", "/dev/sda1"], sudo=True)
-        assert runner.history[0] == ["sudo", "mkfs.vfat", "/dev/sda1"]
+        runner.run(["mkfs.vfat", "/dev/sda1"], superuser=True)
+        assert runner.history[0] == ["run0", "mkfs.vfat", "/dev/sda1"]
 
     def test_history_returns_copy(self):
         runner = CommandRunner(dry_run=True)

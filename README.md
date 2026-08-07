@@ -36,7 +36,7 @@ src/freeside_installer/
 ├── models.py           # InstallationPlan dataclass hierarchy (DTOs)
 ├── plan_io.py          # TOML serialization / deserialization
 ├── services/           # Stateful service classes
-│   ├── runner.py       # CommandRunner: subprocess wrapper (sudo, dry-run)
+│   ├── runner.py       # CommandRunner: subprocess wrapper (run0, dry-run)
 │   ├── storage.py      # StorageService: LUKS2, ESP formatting
 │   ├── btrfs.py        # BtrfsService: pool, subvolumes, mounts
 │   ├── seeding.py      # SeedingService: archive extraction

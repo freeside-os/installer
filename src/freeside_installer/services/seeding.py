@@ -52,7 +52,7 @@ class SeedingService:
             logger.info("Extracting %s → %s", archive.name, target_root)
             self._runner.run(
                 ["tar", "--zstd", "-xf", str(archive), "-C", str(target_root)],
-                sudo=True,
+                superuser=True,
             )
 
     def create_usrmerge_symlinks(self, target_root: Path) -> None:
