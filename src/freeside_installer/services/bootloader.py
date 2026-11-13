@@ -66,8 +66,10 @@ class BootloaderService:
 
         # 3. Copy UKI binary to ESP
         uki_linux_dest = esp_linux_dir / "freeside.efi"
+        uki_boot_dest = esp_boot_dir / "BOOTX64.EFI"
         logger.info("Deploying UKI to ESP Linux directory: %s → %s", uki_src, uki_linux_dest)
         self._runner.run(["cp", str(uki_src), str(uki_linux_dest)], superuser=True)
+        self._runner.run(["cp", str(uki_src), str(uki_boot_dest)], superuser=True)
 
         # 4. Create minimal loader.conf (just timeout, no default needed —
         #    systemd-boot auto-discovers UKIs in /EFI/Linux/)
