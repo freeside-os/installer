@@ -115,6 +115,34 @@ class BtrfsService:
             )
             self._active_mounts.append(home_dir)
 
+    def mount_etc_overlay(self, target_root: Path) -> None:
+        """Mount the /etc OverlayFS on target_root/etc for offline provisioning."""
+        lower_dir = target_root / "usr" / "share" / "freeside" / "etc"
+        freeside_var_dir = target_root / "var" / "lib" / "freeside"
+        upper_dir = freeside_var_dir / "mutable-etc"
+        work_dir = freeside_var_dir / "etc-work"
+        etc_dir = target_root / "etc"
+
+        logger.info("Mounting /etc OverlayFS at %s", etc_dir)
+        self._runner.run(
+            ["mkdir", "-p", str(lower_dir), str(upper_dir), str(work_dir), str(etc_dir)],
+            superuser=True,
+        )
+        self._runner.run(
+            ["chmod", "0755", str(freeside_var_dir), str(upper_dir), str(etc_dir)],
+            superuser=True,
+        )
+        self._runner.run(
+            ["chmod", "0700", str(work_dir)],
+            superuser=True,
+        )
+        options = f"lowerdir={lower_dir},upperdir={upper_dir},workdir={work_dir},redirect_dir=on,index=on,xino=on"
+        self._runner.run(
+            ["mount", "-t", "overlay", "overlay", "-o", options, str(etc_dir)],
+            superuser=True,
+        )
+        self._active_mounts.append(etc_dir)
+
     def unmount_all(self) -> None:
         """Unmount all active mounts in reverse order. Safe to call multiple times."""
         for mount in reversed(list(self._active_mounts)):
