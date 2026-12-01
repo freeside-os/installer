@@ -181,9 +181,14 @@ def execute_bootstrap(
 
         # ── Step 4: Provisioning ──────────────────────────────────────────
         report_step(4, "Declarative identity & user provisioning")
-        if tracker.is_step_completed("provisioning") and Path(TARGET_ROOT / "etc/hostname").exists():
+        mutable_etc_hostname = TARGET_ROOT / "var" / "lib" / "freeside" / "mutable-etc" / "hostname"
+        if tracker.is_step_completed("provisioning") and (
+            mutable_etc_hostname.exists() or Path(TARGET_ROOT / "etc/hostname").exists()
+        ):
             logger.info("System configuration already provisioned. Skipping provisioning.")
         else:
+            if not _is_mounted(TARGET_ROOT / "etc"):
+                btrfs.mount_etc_overlay(TARGET_ROOT)
             provisioning.run_firstboot(
                 TARGET_ROOT,
                 locale=plan.localization.locale,
@@ -225,7 +230,7 @@ def execute_bootstrap(
     finally:
         # Always clean up active mounts and close LUKS mappers in dependency order:
         # 1. Unmount ESP partition (/mnt/freeside-target/boot)
-        # 2. Unmount Btrfs target layout & pool subvolumes (/mnt/freeside-target, /var, /home)
+        # 2. Unmount Btrfs target layout & pool subvolumes (/etc overlay, /home, /var, /mnt/freeside-target)
         # 3. Close LUKS mappers (/dev/mapper/freeside_crypt)
         storage.unmount_all()
         btrfs.unmount_all()

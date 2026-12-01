@@ -139,3 +139,57 @@ class TestBtrfsService:
         self.btrfs.mount_pool("/dev/mapper/crypt", Path("/mnt/pool"))
         self.btrfs.unmount_all()
         assert self.btrfs.active_mounts == []
+
+    def test_mount_etc_overlay_creates_dirs_mounts_and_tracks(self):
+        target = Path("/mnt/target")
+        self.btrfs.mount_etc_overlay(target)
+
+        assert [
+            "run0",
+            "mkdir",
+            "-p",
+            "/mnt/target/usr/share/freeside/etc",
+            "/mnt/target/var/lib/freeside/mutable-etc",
+            "/mnt/target/var/lib/freeside/etc-work",
+            "/mnt/target/etc",
+        ] in self.runner.history
+        assert [
+            "run0",
+            "chmod",
+            "0755",
+            "/mnt/target/var/lib/freeside",
+            "/mnt/target/var/lib/freeside/mutable-etc",
+            "/mnt/target/etc",
+        ] in self.runner.history
+        assert [
+            "run0",
+            "chmod",
+            "0700",
+            "/mnt/target/var/lib/freeside/etc-work",
+        ] in self.runner.history
+        assert [
+            "run0",
+            "mount",
+            "-t",
+            "overlay",
+            "overlay",
+            "-o",
+            "lowerdir=/mnt/target/usr/share/freeside/etc,upperdir=/mnt/target/var/lib/freeside/mutable-etc,workdir=/mnt/target/var/lib/freeside/etc-work,redirect_dir=on,index=on,xino=on",
+            "/mnt/target/etc",
+        ] in self.runner.history
+        assert Path("/mnt/target/etc") in self.btrfs.active_mounts
+
+    def test_unmount_all_unmounts_etc_overlay_before_var_and_root(self):
+        target = Path("/mnt/target")
+        self.btrfs.mount_target_layout("/dev/mapper/crypt", target, create_home=True)
+        self.btrfs.mount_etc_overlay(target)
+        self.btrfs.unmount_all()
+
+        umount_targets = [cmd[-1] for cmd in self.runner.history if "umount" in cmd]
+        assert umount_targets == [
+            "/mnt/target/etc",
+            "/mnt/target/home",
+            "/mnt/target/var",
+            "/mnt/target",
+        ]
+
