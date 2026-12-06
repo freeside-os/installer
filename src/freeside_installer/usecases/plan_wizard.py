@@ -14,10 +14,8 @@ def run_wizard(*, plan_only: bool = False, dry_run: bool = False) -> WizardResul
 
     Walks the user through all wizard screens:
       1. Partition strategy selection
-      2. Cryptographic interlocks (passphrase, TPM2)
-      3. Identity & cowboy registration
-      4. Locales & timezone
-      5. Review & confirmation
+      2. Security, profile & cowboy registration
+      3. Review & confirmation
 
     Args:
       plan_only: If True, indicates the run is only planning and the passphrase is optional.

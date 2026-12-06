@@ -64,26 +64,13 @@ class TestProvisioningService:
         self.runner = CommandRunner(dry_run=True)
         self.prov = ProvisioningService(self.runner)
 
-    def test_run_firstboot_command(self):
-        self.prov.run_firstboot(
-            Path("/mnt/target"),
-            locale="en_US.UTF-8",
-            timezone="America/New_York",
-            hostname="wintermute",
-            keymap="us",
-        )
-        cmd = self.runner.history[0]
-        assert "systemd-firstboot" in cmd
-        assert "--root=/mnt/target" in cmd
-        assert "--hostname=wintermute" in cmd
-        assert "--timezone=America/New_York" in cmd
-        assert "--locale=en_US.UTF-8" in cmd
-        assert "--keymap=us" in cmd
-
-        # Verify systemd-sysusers is executed second
-        sysusers_cmd = self.runner.history[1]
+    def test_run_sysusers_command(self):
+        self.prov.run_sysusers(Path("/mnt/target"))
+        assert len(self.runner.history) == 1
+        sysusers_cmd = self.runner.history[0]
         assert "systemd-sysusers" in sysusers_cmd
         assert "--root=/mnt/target" in sysusers_cmd
+        assert not any("systemd-firstboot" in cmd for cmd in self.runner.history)
 
     def test_create_user_command(self):
         self.prov.create_user(

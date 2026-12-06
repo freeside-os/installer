@@ -36,9 +36,8 @@ def execute_hydrate(*, dry_run: bool = False) -> None:
 
     plan = read_plan(STAGED_PLAN_PATH)
     logger.info(
-        "Hydrating profile '%s' on host '%s'",
+        "Hydrating profile '%s'",
         plan.identity.profile,
-        plan.identity.hostname,
     )
 
     runner = CommandRunner(dry_run=dry_run)

@@ -1,8 +1,9 @@
-"""Provisioning service: offline system configuration via systemd primitives.
+"""Provisioning service: offline system user and plan staging.
 
-ProvisioningService handles baking identity, locale, and user accounts
-directly into the target root filesystem using systemd-firstboot and
-useradd, ensuring a clean first boot with no transitional scripts.
+ProvisioningService handles initializing system users via systemd-sysusers,
+creating the admin user account via useradd, and staging the installation
+plan. Locale, keymap, timezone, hostname, and machine-id are deferred to
+systemd-firstboot.service on the first boot of the installed machine.
 """
 
 from __future__ import annotations
@@ -16,14 +17,14 @@ logger = logging.getLogger(__name__)
 
 
 class ProvisioningService:
-    """Provisions system identity, locale, and user accounts offline.
+    """Provisions system users, admin account, and installation plan offline.
 
-    Uses systemd-firstboot for locale/timezone/hostname and useradd
-    for admin account creation, both targeting the mounted root.
+    Locale, keymap, timezone, hostname, and machine-id are configured
+    interactively on first boot via systemd-firstboot.service.
 
     Usage:
         prov = ProvisioningService(runner)
-        prov.run_firstboot(target_root, locale="en_US.UTF-8", ...)
+        prov.run_sysusers(target_root)
         prov.create_user(target_root, username="case", ...)
         prov.stage_installation_plan(target_root, plan_path)
     """
@@ -31,28 +32,8 @@ class ProvisioningService:
     def __init__(self, runner: CommandRunner) -> None:
         self._runner = runner
 
-    def run_firstboot(
-        self,
-        target_root: Path,
-        *,
-        locale: str,
-        timezone: str,
-        hostname: str,
-        keymap: str,
-    ) -> None:
-        """Invoke systemd-firstboot to configure locale, timezone, hostname, keymap."""
-        logger.info("Running systemd-firstboot for %s", hostname)
-        self._runner.run(
-            [
-                "systemd-firstboot",
-                f"--root={target_root}",
-                f"--locale={locale}",
-                f"--timezone={timezone}",
-                f"--hostname={hostname}",
-                f"--keymap={keymap}",
-            ],
-            superuser=True,
-        )
+    def run_sysusers(self, target_root: Path) -> None:
+        """Initialize system users and groups via systemd-sysusers."""
         logger.info("Initializing system users and groups via systemd-sysusers...")
         self._runner.run(
             [

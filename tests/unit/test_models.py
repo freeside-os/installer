@@ -8,7 +8,6 @@ from freeside_installer.models import (
     CryptoConfig,
     IdentityConfig,
     FreesideInstallation,
-    LocaleConfig,
     StorageConfig,
     UserConfig,
 )
@@ -24,13 +23,12 @@ def make_valid_plan(**overrides) -> FreesideInstallation:
             create_btrfs_home_subvolume=True,
         ),
         crypto=CryptoConfig(tpm2_enroll=False),
-        identity=IdentityConfig(hostname="testnode", profile="desktop"),
+        identity=IdentityConfig(profile="desktop"),
         user=UserConfig(
             username="case",
             password_hash="$6$rounds=656000$salt$hash",
             home_dir="/home/case",
         ),
-        localization=LocaleConfig(timezone="UTC", keymap="us"),
     )
     for key, val in overrides.items():
         setattr(plan, key, val)
@@ -88,30 +86,16 @@ class TestFreesideInstallationValidation:
         )
         plan.validate()  # Should not raise
 
-    def test_invalid_hostname(self):
-        plan = make_valid_plan(
-            identity=IdentityConfig(hostname="", profile="desktop")
-        )
-        with pytest.raises(ValueError, match="hostname"):
-            plan.validate()
-
-    def test_hostname_with_hyphen_prefix(self):
-        plan = make_valid_plan(
-            identity=IdentityConfig(hostname="-invalid", profile="desktop")
-        )
-        with pytest.raises(ValueError, match="hostname"):
-            plan.validate()
-
     def test_invalid_profile(self):
         plan = make_valid_plan(
-            identity=IdentityConfig(hostname="testnode", profile="gaming")
+            identity=IdentityConfig(profile="gaming")
         )
         with pytest.raises(ValueError, match="profile"):
             plan.validate()
 
     def test_server_profile_accepted(self):
         plan = make_valid_plan(
-            identity=IdentityConfig(hostname="testnode", profile="server")
+            identity=IdentityConfig(profile="server")
         )
         plan.validate()
 

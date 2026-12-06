@@ -9,7 +9,6 @@ from freeside_installer.models import (
     CryptoConfig,
     IdentityConfig,
     FreesideInstallation,
-    LocaleConfig,
     StorageConfig,
     UserConfig,
 )
@@ -25,13 +24,12 @@ def make_valid_plan() -> FreesideInstallation:
             create_btrfs_home_subvolume=True,
         ),
         crypto=CryptoConfig(tpm2_enroll=True),
-        identity=IdentityConfig(hostname="testnode", profile="desktop"),
+        identity=IdentityConfig(profile="desktop"),
         user=UserConfig(
             username="case",
             password_hash="$6$rounds=656000$salt$hash",
             home_dir="/home/case",
         ),
-        localization=LocaleConfig(timezone="America/New_York", keymap="us"),
     )
 
 
@@ -47,15 +45,11 @@ class TestPlanIO:
         assert reloaded.storage.format_efi == plan.storage.format_efi
         assert reloaded.storage.create_btrfs_home_subvolume == plan.storage.create_btrfs_home_subvolume
         assert reloaded.crypto.tpm2_enroll == plan.crypto.tpm2_enroll
-        assert reloaded.identity.hostname == plan.identity.hostname
         assert reloaded.identity.profile == plan.identity.profile
         assert reloaded.user.username == plan.user.username
         assert reloaded.user.password_hash == plan.user.password_hash
         assert reloaded.user.home_dir == plan.user.home_dir
         assert reloaded.user.shell == plan.user.shell
-        assert reloaded.localization.timezone == plan.localization.timezone
-        assert reloaded.localization.keymap == plan.localization.keymap
-        assert reloaded.localization.locale == plan.localization.locale
 
     def test_header_comment_in_file(self, tmp_path: Path):
         plan = make_valid_plan()

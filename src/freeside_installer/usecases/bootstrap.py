@@ -105,7 +105,7 @@ def execute_bootstrap(
       2. StorageService: ESP formatting, LUKS2 encryption
       3. BtrfsService: Pool creation, subvolume slicing, mount layout
       4. SeedingService: Archive extraction, UsrMerge symlinks
-      5. ProvisioningService: systemd-firstboot, user creation, plan staging
+      5. ProvisioningService: systemd-sysusers, user creation, plan staging
       6. BootloaderService: systemd-boot, UKI, TPM2 enrollment
       7. Cleanup: unmount all, close LUKS (guaranteed via try/finally)
     """
@@ -180,22 +180,14 @@ def execute_bootstrap(
             tracker.mark_step_completed("seeding")
 
         # ── Step 4: Provisioning ──────────────────────────────────────────
-        report_step(4, "Declarative identity & user provisioning")
-        mutable_etc_hostname = TARGET_ROOT / "var" / "lib" / "freeside" / "mutable-etc" / "hostname"
-        if tracker.is_step_completed("provisioning") and (
-            mutable_etc_hostname.exists() or Path(TARGET_ROOT / "etc/hostname").exists()
-        ):
+        report_step(4, "Declarative user & plan provisioning")
+        staged_plan = TARGET_ROOT / "var" / "lib" / "freeside" / "installation-plan.toml"
+        if tracker.is_step_completed("provisioning") and staged_plan.exists():
             logger.info("System configuration already provisioned. Skipping provisioning.")
         else:
             if not _is_mounted(TARGET_ROOT / "etc"):
                 btrfs.mount_etc_overlay(TARGET_ROOT)
-            provisioning.run_firstboot(
-                TARGET_ROOT,
-                locale=plan.localization.locale,
-                timezone=plan.localization.timezone,
-                hostname=plan.identity.hostname,
-                keymap=plan.localization.keymap,
-            )
+            provisioning.run_sysusers(TARGET_ROOT)
             provisioning.create_user(
                 TARGET_ROOT,
                 username=plan.user.username,

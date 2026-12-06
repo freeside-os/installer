@@ -2,7 +2,7 @@
 
 **`freeside-install`** — Declarative Installation & Hydration Pipeline for Freeside OS.
 
-A Python CLI + Textual TUI application that orchestrates both the offline Stage 1 hardware provisioning (from the Live ISO) and the post-boot Stage 2 profile hydration (`--finish-install`).
+A Python CLI + Textual TUI application that orchestrates both the offline Stage 1 hardware provisioning (from the Live ISO) and the post-boot Stage 2 profile hydration (`post-install`).
 
 ## Usage
 
@@ -17,7 +17,7 @@ freeside-install --plan-only
 freeside-install --from-plan /path/to/installation-plan.toml
 
 # Post-boot hydration (called by freeside-hydrate.service)
-freeside-install --finish-install
+freeside-install post-install
 ```
 
 ## Architecture
@@ -40,7 +40,7 @@ src/freeside_installer/
 │   ├── storage.py      # StorageService: LUKS2, ESP formatting
 │   ├── btrfs.py        # BtrfsService: pool, subvolumes, mounts
 │   ├── seeding.py      # SeedingService: archive extraction
-│   ├── provisioning.py # ProvisioningService: firstboot, useradd
+│   ├── provisioning.py # ProvisioningService: sysusers, useradd
 │   ├── bootloader.py   # BootloaderService: systemd-boot, UKI, TPM2
 │   └── hydration.py    # HydrationService: network, straylight sync
 ├── usecases/           # Stateless workflow coordination
@@ -49,7 +49,7 @@ src/freeside_installer/
 │   └── stage2.py       # Post-boot hydration pipeline
 ├── tui/                # Textual TUI presentation layer
 │   ├── app.py, theme.py, screens/, widgets/
-└── utils/              # Block device enumeration, zoneinfo, password hashing
+└── utils/              # Block device enumeration, password hashing
 ```
 
 See the [Installer Specification](file:///home/dq/Code/freeside/installer.md) (FS-SPEC-007) for the full design.

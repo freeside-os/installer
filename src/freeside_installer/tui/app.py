@@ -13,7 +13,7 @@ class FreesideInstallerApp(App):
     """Main Textual application for the Freeside installer.
 
     Supports two modes:
-      - mode="wizard": Interactive 5-screen installation wizard.
+      - mode="wizard": Interactive 3-screen installation wizard.
       - mode="hydration": Jump directly to the Stage 2 hydration screen.
     """
 

@@ -1,84 +1,165 @@
-"""Reusable TUI widgets for the Freeside installer."""
+"""Reusable Rich renderables and TUI widgets for the Freeside installer."""
 
 from __future__ import annotations
 
-from textual.app import ComposeResult
-from textual.widgets import DataTable, Input, OptionList, Static
-from textual.widget import Widget
-from textual.reactive import reactive
+import tomli_w
+from rich import box
+from rich.console import Group
+from rich.panel import Panel
+from rich.syntax import Syntax
+from rich.table import Table
+from rich.text import Text
+from textual.widgets import Static
 
-from freeside_installer.utils.block_devices import BlockDevice
+from freeside_installer.models import FreesideInstallation
+from freeside_installer.plan_io import _plan_to_dict
 
 
-class BlockDeviceTable(Widget):
-    """A DataTable widget pre-loaded with block device information."""
+def render_step_banner(
+    title: str,
+    subtitle: str,
+    *,
+    step: int | None = None,
+    total: int | None = None,
+    badge: str = "",
+) -> Panel:
+    """Render a consistent Rich header banner with step-dot progress or a stage badge."""
+    grid = Table.grid(expand=True)
+    grid.add_column(ratio=1)
+    grid.add_column(justify="right")
+
+    left = Text()
+    left.append(title.upper(), style="bold #00e5a0")
+    if subtitle:
+        left.append(f"\n{subtitle}", style="#9fb3c8")
+
+    right = Text()
+    if step is not None and total is not None and total > 0:
+        for idx in range(1, total + 1):
+            if idx <= step:
+                right.append("●", style="bold #00e5a0")
+            else:
+                right.append("○", style="#4b6175")
+            if idx < total:
+                right.append(" ")
+        right.append(f"  Step {step}/{total}", style="bold #38bdf8")
+    elif badge:
+        right.append(f"[{badge}]", style="bold #38bdf8")
+
+    grid.add_row(left, right)
+    return Panel(
+        grid,
+        box=box.ROUNDED,
+        border_style="#00e5a0",
+        padding=(0, 2),
+        style="on #11181f",
+    )
+
+
+class StepHeader(Static):
+    """Unified Rich step banner widget."""
 
     DEFAULT_CSS = """
-    BlockDeviceTable {
+    StepHeader {
+        margin-bottom: 1;
         height: auto;
-        max-height: 12;
     }
     """
 
-    def compose(self) -> ComposeResult:
-        yield DataTable(id="device-table", cursor_type="row")
-
-    def on_mount(self) -> None:
-        table = self.query_one(DataTable)
-        table.add_columns("Device", "Size", "Type", "FS", "UUID", "Part Type")
-
-    def load_devices(self, devices: list[BlockDevice]) -> None:
-        """Populate the table with block devices."""
-        table = self.query_one(DataTable)
-        table.clear()
-        for dev in devices:
-            table.add_row(
-                dev.path,
-                dev.size,
-                dev.device_type,
-                dev.fstype or "—",
-                (dev.uuid or "—")[:16],
-                dev.parttypename or "—",
-                key=dev.path,
-            )
+    def __init__(
+        self,
+        title: str,
+        subtitle: str = "",
+        *,
+        step: int | None = None,
+        total: int | None = None,
+        badge: str = "",
+        **kwargs,
+    ) -> None:
+        super().__init__(
+            render_step_banner(title, subtitle, step=step, total=total, badge=badge),
+            **kwargs,
+        )
 
 
-class FilterSelect(Widget):
-    """A searchable dropdown — Input field + filtered OptionList."""
+def render_partition_status(efi: str, root: str) -> Table:
+    """Render selected EFI and root partitions as a Rich grid."""
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style="bold #9fb3c8")
+    grid.add_column()
 
-    DEFAULT_CSS = """
-    FilterSelect {
-        height: auto;
-    }
-    FilterSelect Input {
-        margin-bottom: 0;
-    }
-    FilterSelect OptionList {
-        max-height: 8;
-    }
-    """
+    efi_text = Text(f"✓ {efi}", style="bold #34d399") if efi else Text("○ Not selected", style="#7b93a8")
+    root_text = Text(f"✓ {root}", style="bold #34d399") if root else Text("○ Not selected", style="#7b93a8")
 
-    selected: reactive[str] = reactive("")
+    grid.add_row("EFI Partition:", efi_text)
+    grid.add_row("Root Partition:", root_text)
+    return grid
 
-    def __init__(self, options: list[str], placeholder: str = "Type to filter...", **kwargs) -> None:
-        super().__init__(**kwargs)
-        self._all_options = options
-        self._placeholder = placeholder
 
-    def compose(self) -> ComposeResult:
-        yield Input(placeholder=self._placeholder, id="filter-input")
-        opt_list = OptionList(*self._all_options[:50], id="filter-options")
-        yield opt_list
+def render_plan_summary(plan: FreesideInstallation) -> Group:
+    """Render a structured Rich summary table of the deployment plan."""
+    table = Table(box=box.SIMPLE_HEAVY, expand=True, show_header=True, header_style="bold #38bdf8")
+    table.add_column("Section", style="bold #9fb3c8", width=18)
+    table.add_column("Setting", style="#9fb3c8", width=22)
+    table.add_column("Value", style="#e2ecf5")
 
-    def on_input_changed(self, event: Input.Changed) -> None:
-        query = event.value.lower()
-        opt_list = self.query_one("#filter-options", OptionList)
-        opt_list.clear_options()
-        filtered = [o for o in self._all_options if query in o.lower()]
-        for opt in filtered[:50]:
-            opt_list.add_option(opt)
+    home_layout = (
+        plan.storage.dedicated_home_partition
+        if plan.storage.dedicated_home_partition
+        else ("Btrfs @home subvolume" if plan.storage.create_btrfs_home_subvolume else "Not configured")
+    )
+    table.add_row("Storage", "EFI Partition", plan.storage.efi_partition or "—")
+    table.add_row("", "Format ESP", "Yes (mkfs.vfat)" if plan.storage.format_efi else "No (reuse existing)")
+    table.add_row("", "Root Partition", plan.storage.root_partition or "—")
+    table.add_row("", "Home Layout", home_layout)
 
-    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
-        self.selected = str(event.option.prompt)
-        inp = self.query_one("#filter-input", Input)
-        inp.value = self.selected
+    tpm_text = "Enabled (auto-unlock)" if plan.crypto.tpm2_enroll else "Disabled (passphrase only)"
+    table.add_row("Encryption", "LUKS2 Root", "Enabled")
+    table.add_row("", "TPM2 Enrollment", tpm_text)
+
+    pw_display = "<SHA-512 hash hidden>" if plan.user.password_hash else "Not set"
+    table.add_row("Profile & User", "Target Profile", plan.identity.profile)
+    table.add_row("", "Admin User", plan.user.username or "—")
+    table.add_row("", "Home Directory", plan.user.home_dir or "—")
+    table.add_row("", "Login Shell", plan.user.shell or "—")
+    table.add_row("", "Password Hash", pw_display)
+
+    note = Text(
+        "Note: Hostname, locale, keymap, timezone, and machine-id will be configured "
+        "on first boot via systemd-firstboot.",
+        style="italic #7b93a8",
+    )
+    return Group(table, Text(""), note)
+
+
+def render_plan_toml_syntax(plan: FreesideInstallation) -> Syntax:
+    """Render the deployment plan as syntax-highlighted TOML with masked password hash."""
+    plan_dict = _plan_to_dict(plan)
+    toml_str = tomli_w.dumps(plan_dict)
+    if plan.user.password_hash:
+        toml_str = toml_str.replace(plan.user.password_hash, "<SHA-512 hash hidden>")
+    return Syntax(toml_str, "toml", theme="monokai", background_color="#080c10")
+
+
+def render_interface_table(interfaces: list) -> Table:
+    """Render detected network interfaces as a Rich table."""
+    table = Table(box=box.SIMPLE_HEAVY, expand=True, show_header=True, header_style="bold #38bdf8")
+    table.add_column("Interface", style="bold #e2ecf5")
+    table.add_column("State")
+    table.add_column("Type", style="#9fb3c8")
+    table.add_column("MAC Address", style="#7b93a8")
+
+    if not interfaces:
+        table.add_row("—", Text("No interfaces detected", style="#7b93a8"), "—", "—")
+        return table
+
+    for iface in interfaces:
+        state_style = "bold #34d399" if iface.state == "UP" else "#7b93a8"
+        iface_type = "Wireless" if iface.is_wireless else "Wired"
+        table.add_row(
+            iface.name,
+            Text(iface.state, style=state_style),
+            iface_type,
+            iface.mac or "—",
+        )
+    return table

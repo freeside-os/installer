@@ -12,7 +12,6 @@ create_btrfs_home_subvolume = true
 tpm2_enroll = false
 
 [identity]
-hostname = "testnode"
 profile = "desktop"
 
 [user]
@@ -20,8 +19,3 @@ username = "testcowboy"
 password_hash = "$6$rounds=656000$testsalt$testhash"
 home_dir = "/home/testcowboy"
 shell = "/bin/fish"
-
-[localization]
-timezone = "America/New_York"
-keymap = "us"
-locale = "en_US.UTF-8"

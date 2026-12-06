@@ -11,7 +11,6 @@ from freeside_installer.models import (
     CryptoConfig,
     IdentityConfig,
     FreesideInstallation,
-    LocaleConfig,
     StorageConfig,
     UserConfig,
 )
@@ -36,7 +35,6 @@ def _plan_to_dict(plan: FreesideInstallation) -> dict:
             "tpm2_enroll": plan.crypto.tpm2_enroll,
         },
         "identity": {
-            "hostname": plan.identity.hostname,
             "profile": plan.identity.profile,
         },
         "user": {
@@ -44,11 +42,6 @@ def _plan_to_dict(plan: FreesideInstallation) -> dict:
             "password_hash": plan.user.password_hash,
             "home_dir": plan.user.home_dir,
             "shell": plan.user.shell,
-        },
-        "localization": {
-            "timezone": plan.localization.timezone,
-            "keymap": plan.localization.keymap,
-            "locale": plan.localization.locale,
         },
     }
 
@@ -76,7 +69,6 @@ def read_plan(path: Path) -> FreesideInstallation:
     crypto_data = data.get("crypto", {})
     identity_data = data.get("identity", {})
     user_data = data.get("user", {})
-    locale_data = data.get("localization", {})
 
     plan = FreesideInstallation(
         storage=StorageConfig(
@@ -90,7 +82,6 @@ def read_plan(path: Path) -> FreesideInstallation:
             tpm2_enroll=crypto_data.get("tpm2_enroll", True),
         ),
         identity=IdentityConfig(
-            hostname=identity_data.get("hostname", ""),
             profile=identity_data.get("profile", "desktop"),
         ),
         user=UserConfig(
@@ -98,11 +89,6 @@ def read_plan(path: Path) -> FreesideInstallation:
             password_hash=user_data.get("password_hash", ""),
             home_dir=user_data.get("home_dir", ""),
             shell=user_data.get("shell", "/bin/fish"),
-        ),
-        localization=LocaleConfig(
-            timezone=locale_data.get("timezone", "UTC"),
-            keymap=locale_data.get("keymap", "us"),
-            locale=locale_data.get("locale", "en_US.UTF-8"),
         ),
     )
     plan.validate()

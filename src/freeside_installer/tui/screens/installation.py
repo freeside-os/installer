@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+
 from textual.app import ComposeResult
 from textual.binding import Binding
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Footer, Header, Label, ProgressBar, RichLog, Static
+from textual.widgets import Button, Footer, Header, ProgressBar, RichLog, Static
+
+from freeside_installer.tui.widgets import StepHeader
 
 
 class InstallationScreen(Screen):
@@ -22,13 +26,14 @@ class InstallationScreen(Screen):
     ]
 
     DEFAULT_CSS = """
-    InstallationScreen RichLog {
-        height: 12;
-        margin-top: 1;
+    InstallationScreen #log-card {
         display: none;
     }
-    InstallationScreen RichLog.visible {
+    InstallationScreen #log-card.visible {
         display: block;
+    }
+    InstallationScreen RichLog {
+        height: 14;
     }
     """
 
@@ -39,20 +44,24 @@ class InstallationScreen(Screen):
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
-        yield Static(
-            "\n[bold cyan]FREESIDE OS STAGE 1 INSTALLATION[/bold cyan]"
-            "  ───────────────────────────────────  [bold][EXECUTING][/bold]\n"
-        )
-        yield Label("[bold]Overall Progress:[/bold]")
-        yield ProgressBar(total=100, show_percentage=True, id="install-bar")
-        yield Static("", id="spacer-1")
-        yield Label("[bold]Current Action:[/bold]")
-        yield Static("Initializing installation pipeline...", id="status-msg")
-        yield Static("", id="spacer-2")
-        yield Button("Show Raw Output [D]", id="btn-toggle-raw", variant="default")
-        yield RichLog(id="raw-log", highlight=True, markup=True, wrap=True)
-        yield Static("", id="spacer-3")
-        yield Button("▶ Exit / Reboot", id="btn-reboot", variant="primary", disabled=True)
+        with VerticalScroll(classes="screen-body"):
+            with Vertical(classes="wizard-container"):
+                yield StepHeader(
+                    "Stage 1 Installation",
+                    "Deploying Freeside OS core system to target storage",
+                    badge="EXECUTING",
+                )
+                with Vertical(classes="section-card"):
+                    yield Static("Overall Progress", classes="section-title")
+                    yield ProgressBar(total=100, show_percentage=True, id="install-bar")
+                    yield Static("Initializing installation pipeline...", id="status-msg")
+                with Vertical(id="log-card", classes="section-card"):
+                    yield Static("Command Output", classes="section-title")
+                    yield RichLog(id="raw-log", highlight=True, markup=True, wrap=True)
+        with Horizontal(classes="action-bar"):
+            yield Button("Show Raw Output \\[D]", id="btn-toggle-raw", variant="default")
+            yield Static("", classes="action-spacer")
+            yield Button("▶ Exit / Reboot", id="btn-reboot", variant="primary", disabled=True)
         yield Footer()
 
     def on_mount(self) -> None:
@@ -61,15 +70,15 @@ class InstallationScreen(Screen):
     def action_toggle_raw(self) -> None:
         """Toggle visibility of the raw command output log."""
         self._show_raw = not self._show_raw
-        log = self.query_one("#raw-log", RichLog)
+        card = self.query_one("#log-card", Vertical)
         btn = self.query_one("#btn-toggle-raw", Button)
 
         if self._show_raw:
-            log.add_class("visible")
-            btn.label = "Hide Raw Output [D]"
+            card.add_class("visible")
+            btn.label = "Hide Raw Output \\[D]"
         else:
-            log.remove_class("visible")
-            btn.label = "Show Raw Output [D]"
+            card.remove_class("visible")
+            btn.label = "Show Raw Output \\[D]"
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "btn-toggle-raw":
@@ -84,7 +93,7 @@ class InstallationScreen(Screen):
         status = self.query_one("#status-msg", Static)
 
         bar.progress = percent
-        status.update(f"[bold green]Step {step}/{total_steps}: {description}[/bold green]")
+        status.update(f"[bold #00e5a0]Step {step}/{total_steps}: {description}[/bold #00e5a0]")
 
     def append_log(self, line: str) -> None:
         """Callback to append raw log output line."""
@@ -109,7 +118,7 @@ class InstallationScreen(Screen):
             self.app.call_from_thread(self.append_log, line)
 
         try:
-            status.update("[yellow]Starting Stage 1 bootstrap...[/yellow]")
+            status.update("[#f59e0b]Starting Stage 1 bootstrap...[/#f59e0b]")
             await asyncio.to_thread(
                 execute_bootstrap,
                 plan,
@@ -120,16 +129,15 @@ class InstallationScreen(Screen):
             )
             bar.progress = 100
             status.update(
-                "[bold green]✓ Stage 1 System Installation Completed Successfully![/bold green]\n"
-                "[bold yellow]Please restart the system to continue the installation.[/bold yellow]"
+                "[bold #34d399]✓ Stage 1 System Installation Completed Successfully![/bold #34d399]\n"
+                "[bold #f59e0b]Please restart the system to continue the installation.[/bold #f59e0b]"
             )
-            log.write("[bold green]✓ System bootstrap completed successfully. Unmounted and sealed.[/bold green]")
-            log.write("[bold yellow]Please restart the system to continue the installation.[/bold yellow]")
+            log.write("[bold #34d399]✓ System bootstrap completed successfully. Unmounted and sealed.[/bold #34d399]")
+            log.write("[bold #f59e0b]Please restart the system to continue the installation.[/bold #f59e0b]")
             reboot_btn.disabled = False
         except Exception as exc:
-            status.update(f"[bold red]✗ Installation failed: {exc}[/bold red]")
-            log.write(f"[bold red]✗ ERROR: Installation aborted due to exception: {exc}[/bold red]")
-            # Automatically show raw log on failure
+            status.update(f"[bold #f87171]✗ Installation failed: {exc}[/bold #f87171]")
+            log.write(f"[bold #f87171]✗ ERROR: Installation aborted due to exception: {exc}[/bold #f87171]")
             if not self._show_raw:
                 self.action_toggle_raw()
             reboot_btn.disabled = False

@@ -6,22 +6,12 @@ from the Freeside installer specification (FS-SPEC-007).
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
-from pathlib import Path
 
 
 def _is_valid_dev_path(path: str) -> bool:
     """Return True if path starts with /dev/ and is non-empty."""
     return bool(path) and path.startswith("/dev/")
-
-
-def _is_valid_hostname(hostname: str) -> bool:
-    """Validate hostname: 1-253 chars, labels of [a-z0-9-], no leading/trailing hyphens."""
-    if not hostname or len(hostname) > 253:
-        return False
-    pattern = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$", re.IGNORECASE)
-    return all(pattern.match(label) for label in hostname.split("."))
 
 
 @dataclass
@@ -44,9 +34,8 @@ class CryptoConfig:
 
 @dataclass
 class IdentityConfig:
-    """Host identity and target profile."""
+    """Target system profile."""
 
-    hostname: str = ""
     profile: str = "desktop"
 
 
@@ -61,15 +50,6 @@ class UserConfig:
 
 
 @dataclass
-class LocaleConfig:
-    """Localization settings."""
-
-    timezone: str = "UTC"
-    keymap: str = "us"
-    locale: str = "en_US.UTF-8"
-
-
-@dataclass
 class FreesideInstallation:
     """Complete installation configuration, serializable to/from TOML."""
 
@@ -77,7 +57,6 @@ class FreesideInstallation:
     crypto: CryptoConfig = field(default_factory=CryptoConfig)
     identity: IdentityConfig = field(default_factory=IdentityConfig)
     user: UserConfig = field(default_factory=UserConfig)
-    localization: LocaleConfig = field(default_factory=LocaleConfig)
 
     def validate(self) -> None:
         """Validate the installation configuration, raising ValueError with descriptive messages on failure."""
@@ -102,10 +81,6 @@ class FreesideInstallation:
             )
 
         # Identity validation
-        if not self.identity.hostname or not _is_valid_hostname(self.identity.hostname):
-            errors.append(
-                f"identity.hostname must be a valid hostname, got: {self.identity.hostname!r}"
-            )
         if self.identity.profile not in ("desktop", "server"):
             errors.append(
                 f"identity.profile must be 'desktop' or 'server', got: {self.identity.profile!r}"

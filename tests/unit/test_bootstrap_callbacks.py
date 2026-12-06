@@ -28,7 +28,7 @@ def test_execute_bootstrap_callbacks(monkeypatch):
             format_efi=True,
             create_btrfs_home_subvolume=True,
         ),
-        identity=IdentityConfig(hostname="test-host", profile="desktop"),
+        identity=IdentityConfig(profile="desktop"),
         user=UserConfig(
             username="testuser",
             password_hash="$6$saltsaltsalt$hashhashhash",
@@ -80,7 +80,7 @@ def test_execute_bootstrap_mounts_and_unmounts_etc_overlay(monkeypatch):
             format_efi=True,
             create_btrfs_home_subvolume=True,
         ),
-        identity=IdentityConfig(hostname="test-host", profile="desktop"),
+        identity=IdentityConfig(profile="desktop"),
         user=UserConfig(
             username="testuser",
             password_hash="$6$saltsaltsalt$hashhashhash",
@@ -106,11 +106,10 @@ def test_execute_bootstrap_mounts_and_unmounts_etc_overlay(monkeypatch):
         and any("upperdir=/mnt/freeside-target/var/lib/freeside/mutable-etc" in arg for arg in cmd)
         and any("workdir=/mnt/freeside-target/var/lib/freeside/etc-work" in arg for arg in cmd)
     )
-    firstboot_idx = next(i for i, cmd in enumerate(recorded_cmds) if "systemd-firstboot" in cmd)
     sysusers_idx = next(i for i, cmd in enumerate(recorded_cmds) if "systemd-sysusers" in cmd)
     useradd_idx = next(i for i, cmd in enumerate(recorded_cmds) if "useradd" in cmd)
 
-    assert overlay_mount_idx < firstboot_idx
+    assert not any("systemd-firstboot" in cmd for cmd in recorded_cmds)
     assert overlay_mount_idx < sysusers_idx
     assert overlay_mount_idx < useradd_idx
 
