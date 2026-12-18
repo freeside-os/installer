@@ -56,9 +56,9 @@ class BtrfsService:
         self._active_mounts.append(mountpoint)
 
     def create_subvolumes(self, mountpoint: Path, *, create_home: bool = False) -> None:
-        """Create the Freeside subvolume topology (@usr_gen0, @var, optionally @home)."""
+        """Create the Freeside subvolume topology (@rootfs_gen0, @var, optionally @home)."""
         logger.info("Creating Btrfs subvolumes under %s", mountpoint)
-        for subvol in ["@usr_gen0", "@var"]:
+        for subvol in ["@rootfs_gen0", "@var"]:
             self._runner.run(
                 ["btrfs", "subvolume", "create", str(mountpoint / subvol)],
                 superuser=True,
@@ -69,12 +69,12 @@ class BtrfsService:
                 superuser=True,
             )
 
-        # Set @usr_gen0 as the default mount target for GPT auto-discovery.
+        # Set @rootfs_gen0 as the default mount target for GPT auto-discovery.
         # Without this, a bare 'mount /dev/mapper/...' would mount subvolid=5
-        # (the pool root) instead of the @usr_gen0 generation subvolume.
-        logger.info("Setting @usr_gen0 as default Btrfs subvolume")
+        # (the pool root) instead of the @rootfs_gen0 generation subvolume.
+        logger.info("Setting @rootfs_gen0 as default Btrfs subvolume")
         self._runner.run(
-            ["btrfs", "subvolume", "set-default", str(mountpoint / "@usr_gen0")],
+            ["btrfs", "subvolume", "set-default", str(mountpoint / "@rootfs_gen0")],
             superuser=True,
         )
 
@@ -83,7 +83,7 @@ class BtrfsService:
     ) -> None:
         """Mount subvolumes to their target directory structure.
 
-        Mounts @usr_gen0 at target_root, @var at target_root/var,
+        Mounts @rootfs_gen0 at target_root, @var at target_root/var,
         and optionally @home at target_root/home.
         """
         logger.info("Mounting target layout at %s", target_root)
@@ -91,7 +91,7 @@ class BtrfsService:
 
         # Mount root subvolume
         self._runner.run(
-            ["mount", "-o", "subvol=@usr_gen0,compress=zstd:3", device, str(target_root)],
+            ["mount", "-o", "subvol=@rootfs_gen0,compress=zstd:3", device, str(target_root)],
             superuser=True,
         )
         self._active_mounts.append(target_root)

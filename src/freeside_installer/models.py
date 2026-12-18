@@ -81,9 +81,9 @@ class FreesideInstallation:
             )
 
         # Identity validation
-        if self.identity.profile not in ("desktop", "server"):
+        if self.identity.profile not in ("core", "server", "dev", "desktop"):
             errors.append(
-                f"identity.profile must be 'desktop' or 'server', got: {self.identity.profile!r}"
+                f"identity.profile must be one of 'core', 'server', 'dev', or 'desktop', got: {self.identity.profile!r}"
             )
 
         # User validation

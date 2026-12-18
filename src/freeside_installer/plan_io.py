@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tomllib
 from pathlib import Path
 
@@ -56,7 +57,14 @@ def write_plan(plan: FreesideInstallation, path: Path) -> None:
     content = PLAN_HEADER + toml_bytes
 
     tmp_path = path.with_suffix(".toml.tmp")
-    tmp_path.write_text(content, encoding="utf-8")
+    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
     tmp_path.replace(path)
 
 

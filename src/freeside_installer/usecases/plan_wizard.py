@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from freeside_installer.models import FreesideInstallation, WizardResult
+from freeside_installer.models import WizardResult
 
 logger = logging.getLogger(__name__)
 

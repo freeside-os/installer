@@ -29,8 +29,7 @@ def execute_hydrate(*, dry_run: bool = False) -> None:
       2. Read the staged installation config
       3. Detect network interfaces
       4. Wait for connectivity (60s timeout)
-      5. Run straylight sync --profile <profile>
-      6. Disable freeside-hydrate.service
+      5. Run straylight sync (which also removes freeside-installer in the next generation)
     """
     assert_installed_environment()
 
@@ -53,7 +52,6 @@ def execute_hydrate(*, dry_run: bool = False) -> None:
             "Connect a network cable or run 'nmtui' to configure Wi-Fi, then retry."
         )
 
-    hydration.run_straylight_sync(plan.identity.profile)
-    hydration.disable_hydration_service()
+    hydration.run_straylight_sync()
 
     logger.info("Hydration complete. System ready — please reboot.")

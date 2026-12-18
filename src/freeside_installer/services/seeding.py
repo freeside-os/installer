@@ -56,20 +56,72 @@ class SeedingService:
             )
 
     def create_usrmerge_symlinks(self, target_root: Path) -> None:
-        """Create UsrMerge symlinks (bin→usr/bin, sbin→usr/sbin, lib→usr/lib).
+        """Create UsrMerge symlinks (bin→usr/bin, sbin→usr/bin, lib→usr/lib, lib64→usr/lib).
 
-        Uses relative symlink targets so they resolve correctly inside a chroot.
-        This is a pure Python operation — no subprocess.
+        Uses relative symlink targets matching fstools USRMERGE_SYMLINKS.
         """
         links = {
             "bin": "usr/bin",
-            "sbin": "usr/sbin",
+            "sbin": "usr/bin",
             "lib": "usr/lib",
+            "lib64": "usr/lib",
         }
+        use_privileged_ln = not self._runner.dry_run and not os.access(target_root, os.W_OK)
         for link_name, target in links.items():
             link_path = target_root / link_name
             if link_path.exists() or link_path.is_symlink():
                 logger.debug("Symlink already exists, skipping: %s", link_path)
                 continue
             logger.info("Creating UsrMerge symlink: %s → %s", link_path, target)
-            os.symlink(target, link_path)
+            if use_privileged_ln:
+                self._runner.run(["ln", "-s", target, str(link_path)], superuser=True)
+            elif target_root.is_dir():
+                os.symlink(target, link_path)
+
+    def install_stage2_installer(
+        self,
+        target_root: Path,
+        search_dirs: tuple[Path, ...] = (
+            Path("/var/cache/straylight/packages"),
+            Path("/var/cache/freeside/packages"),
+            Path("/usr/lib/freeside/packages"),
+        ),
+    ) -> bool:
+        """Install the freeside-installer package onto target_root for Stage 2.
+
+        Searches search_dirs for freeside-installer-*.tar.gz and extracts it via
+        `straylight pkg install --root` so Stage 2 (freeside-post-install.service)
+        runs on first boot and is cleanly removed on the subsequent `straylight sync`.
+        """
+        candidates: list[Path] = []
+        seen_realpaths: set[Path] = set()
+        for directory in search_dirs:
+            if directory.is_dir():
+                for match in directory.glob("freeside-installer-*.tar.gz"):
+                    resolved = match.resolve()
+                    if resolved not in seen_realpaths:
+                        seen_realpaths.add(resolved)
+                        candidates.append(match)
+
+        if not candidates:
+            logger.warning(
+                "freeside-installer tarball not found in %s; skipping Stage 2 installer seeding",
+                ", ".join(str(d) for d in search_dirs),
+            )
+            return False
+
+        candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        tarball = candidates[0]
+        logger.info("Installing Stage 2 package %s → %s", tarball, target_root)
+        self._runner.run(
+            [
+                "straylight",
+                "pkg",
+                "install",
+                "--root",
+                str(target_root),
+                str(tarball),
+            ],
+            superuser=True,
+        )
+        return True

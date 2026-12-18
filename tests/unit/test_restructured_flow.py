@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-import json
-import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import click
-import pytest
 from click.testing import CliRunner
 
 from freeside_installer.cli import main

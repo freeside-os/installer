@@ -61,3 +61,16 @@ class TestCommandRunnerLive:
         runner = CommandRunner(dry_run=False)
         result = runner.run(["cat"], capture=True, stdin_data="hello\n")
         assert "hello" in result.stdout
+
+    def test_password_redacted_in_callbacks_and_errors(self):
+        lines: list[str] = []
+        runner = CommandRunner(dry_run=True, output_callback=lines.append)
+        runner.run(["useradd", "--password", "$6$secret$hash", "case"], superuser=True)
+        assert all("$6$secret$hash" not in line for line in lines)
+        assert any("--password <redacted>" in line for line in lines)
+        # Actual argv preserved for execution
+        assert "$6$secret$hash" in runner.history[0]
+
+        err = InstallerError(["useradd", "--password=$6$secret$hash", "case"], 1, "boom")
+        assert "$6$secret$hash" not in str(err)
+        assert "--password=<redacted>" in str(err)

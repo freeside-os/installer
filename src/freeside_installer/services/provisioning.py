@@ -8,7 +8,10 @@ systemd-firstboot.service on the first boot of the installed machine.
 
 from __future__ import annotations
 
+import json
 import logging
+import tempfile
+import time
 from pathlib import Path
 
 from freeside_installer.services.runner import CommandRunner
@@ -69,9 +72,87 @@ class ProvisioningService:
         )
 
     def stage_installation_plan(self, target_root: Path, plan_path: Path) -> None:
-        """Copy the installation plan TOML to the target's /var/lib/freeside/."""
+        """Copy the installation plan TOML to the target's /var/lib/freeside/ with mode 0600."""
         dest_dir = target_root / "var" / "lib" / "freeside"
         dest_file = dest_dir / "installation-plan.toml"
         logger.info("Staging installation plan → %s", dest_file)
         self._runner.run(["mkdir", "-p", str(dest_dir)], superuser=True)
-        self._runner.run(["cp", str(plan_path), str(dest_file)], superuser=True)
+        self._runner.run(["cp", "-p", str(plan_path), str(dest_file)], superuser=True)
+        self._runner.run(["chmod", "0600", str(dest_file)], superuser=True)
+
+    def seed_straylight_desired_state(
+        self,
+        target_root: Path,
+        *,
+        profile: str,
+        repo_url: str | None = None,
+    ) -> None:
+        """Seed /etc/freeside/packages.toml on the target root (OverlayFS upperdir)."""
+        lines = [
+            "[system]",
+            f"profile = {json.dumps(profile)}",
+        ]
+        if repo_url:
+            lines.append(f"repo = {json.dumps(repo_url)}")
+        lines.extend(["", "[packages]", "apps = []", ""])
+        content = "\n".join(lines)
+
+        dest_dir = target_root / "etc" / "freeside"
+        dest_file = dest_dir / "packages.toml"
+        logger.info("Seeding desired state → %s (profile=%s)", dest_file, profile)
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".toml", delete=False, prefix="freeside-packages-", encoding="utf-8"
+        ) as f:
+            f.write(content)
+            tmp_path = Path(f.name)
+        try:
+            self._runner.run(["mkdir", "-p", str(dest_dir)], superuser=True)
+            self._runner.run(["cp", str(tmp_path), str(dest_file)], superuser=True)
+            self._runner.run(["chmod", "0644", str(dest_file)], superuser=True)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+    def seed_initial_tree_ledger(
+        self,
+        target_root: Path,
+        *,
+        profile: str = "core",
+    ) -> None:
+        """Seed /usr/lib/freeside/tree.toml reflecting Gen 0 db/*.files packages."""
+        db_dir = target_root / "usr" / "lib" / "freeside" / "db"
+        pkg_names: list[str] = []
+        if db_dir.is_dir():
+            pkg_names = sorted(p.stem for p in db_dir.glob("*.files"))
+
+        synced_at = str(int(time.time()))
+        lines = [
+            'tree = "gen0"',
+            f"profile = {json.dumps(profile)}",
+            f"synced_at = {json.dumps(synced_at)}",
+            "",
+        ]
+        for pkg in pkg_names:
+            lines.extend(
+                [
+                    f"[packages.{json.dumps(pkg)}]",
+                    'version = "0.0.0"',
+                    'sha256 = ""',
+                    "",
+                ]
+            )
+        content = "\n".join(lines)
+
+        dest_dir = target_root / "usr" / "lib" / "freeside"
+        dest_file = dest_dir / "tree.toml"
+        logger.info("Seeding Gen 0 tree ledger → %s (%d packages)", dest_file, len(pkg_names))
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".toml", delete=False, prefix="freeside-tree-", encoding="utf-8"
+        ) as f:
+            f.write(content)
+            tmp_path = Path(f.name)
+        try:
+            self._runner.run(["mkdir", "-p", str(dest_dir)], superuser=True)
+            self._runner.run(["cp", str(tmp_path), str(dest_file)], superuser=True)
+            self._runner.run(["chmod", "0644", str(dest_file)], superuser=True)
+        finally:
+            tmp_path.unlink(missing_ok=True)

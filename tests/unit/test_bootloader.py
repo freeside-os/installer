@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from freeside_installer.services.runner import CommandRunner
 from freeside_installer.services.bootloader import BootloaderService
@@ -22,11 +22,10 @@ class TestBootloaderService:
     def test_deploy_uki(self, mock_glob):
         self.boot.deploy_uki(Path("/mnt/target"))
         
-        # Verify UKI copy commands are in history
+        # Verify UKI copy command to /boot/EFI/freeside/ and Type #1 loader entry
         history = self.runner.history
-        assert any("cp" in cmd and "/mnt/target/usr/lib/kernel/uki-7.1.3.efi" in cmd and "/mnt/target/boot/EFI/Linux/freeside.efi" in cmd for cmd in history)
-        assert any("cp" in cmd and "/mnt/target/usr/lib/kernel/uki-7.1.3.efi" in cmd and "/mnt/target/boot/EFI/BOOT/BOOTX64.EFI" in cmd for cmd in history)
-        # Verify loader config directory
+        assert any("cp" in cmd and "/mnt/target/usr/lib/kernel/uki-7.1.3.efi" in cmd and "/mnt/target/boot/EFI/freeside/uki-7.1.3.efi" in cmd for cmd in history)
+        assert any("cp" in cmd and "/mnt/target/boot/loader/entries/freeside-gen0.conf" in cmd for cmd in history)
         assert any("mkdir" in cmd and "/mnt/target/boot/loader" in cmd for cmd in history)
 
     def test_enroll_tpm2(self):

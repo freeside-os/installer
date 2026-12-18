@@ -4,7 +4,7 @@ Prevents accidental execution of destructive operations outside
 the correct runtime environment:
 
 - Stage 1 (Live ISO): root must be mounted from squashfs/tmpfs.
-- Stage 2 (--finish-install): root must be on Btrfs with @usr_gen0 subvolume.
+- Stage 2 (--finish-install): root must be on Btrfs with @rootfs_gen0 subvolume.
 
 Set FREESIDE_INSTALLER_UNSAFE=1 to bypass guards (for QEMU testing).
 """
@@ -85,7 +85,7 @@ def assert_live_environment() -> None:
 def assert_installed_environment() -> None:
     """Abort Stage 2 (--finish-install) unless on a real Freeside installation.
 
-    Detection: root is on Btrfs and the @usr_gen0 subvolume exists.
+    Detection: root is on Btrfs and the @rootfs_gen0 subvolume exists.
     Must NOT be a live ISO environment.
     """
     if _is_bypass_enabled():
@@ -107,7 +107,7 @@ def assert_installed_environment() -> None:
             "Set FREESIDE_INSTALLER_UNSAFE=1 to bypass."
         )
 
-    # Verify @usr_gen0 subvolume exists
+    # Verify @rootfs_gen0 subvolume exists
     try:
         result = subprocess.run(
             ["btrfs", "subvolume", "list", "/"],
@@ -115,9 +115,9 @@ def assert_installed_environment() -> None:
             text=True,
             check=False,
         )
-        if "@usr_gen0" not in result.stdout:
+        if "@rootfs_gen0" not in result.stdout:
             raise InstallerEnvironmentError(
-                "Stage 2 requires the @usr_gen0 Btrfs subvolume. "
+                "Stage 2 requires the @rootfs_gen0 Btrfs subvolume. "
                 "This does not appear to be a Freeside installation."
             )
     except FileNotFoundError:

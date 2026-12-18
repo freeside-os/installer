@@ -1,6 +1,5 @@
 """Unit tests for the InstallationScreen TUI component."""
 
-import pytest
 from freeside_installer.tui.screens.installation import InstallationScreen
 
 

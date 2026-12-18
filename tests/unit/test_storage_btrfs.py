@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from pathlib import Path
 
 from freeside_installer.services.runner import CommandRunner
@@ -108,11 +107,11 @@ class TestBtrfsService:
         self.btrfs.create_subvolumes(Path("/mnt/pool"))
         cmds = self.runner.history
         subvols = [c[-1] for c in cmds if "subvolume" in c and "create" in c]
-        assert any("@usr_gen0" in s for s in subvols)
+        assert any("@rootfs_gen0" in s for s in subvols)
         assert any("@var" in s for s in subvols)
         set_default_cmds = [c for c in cmds if "set-default" in c]
         assert len(set_default_cmds) == 1
-        assert "@usr_gen0" in set_default_cmds[0][-1]
+        assert "@rootfs_gen0" in set_default_cmds[0][-1]
 
     def test_create_subvolumes_with_home(self):
         self.btrfs.create_subvolumes(Path("/mnt/pool"), create_home=True)

@@ -7,8 +7,12 @@ hashlib to produce a standards-compliant SHA-512 crypt hash ($6$).
 from __future__ import annotations
 
 import hashlib
+import hmac
 import os
-import struct
+
+_CRYPT_CHARS = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+_MIN_ROUNDS = 1000
+_MAX_ROUNDS = 10_000_000
 
 
 def _sha512_crypt(password: str, salt: str, rounds: int = 656000) -> str:
@@ -17,18 +21,6 @@ def _sha512_crypt(password: str, salt: str, rounds: int = 656000) -> str:
     Format: $6$rounds=N$salt$hash
     Reference: https://www.akkadia.org/docs/sha-crypt.txt
     """
-    CHARS = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-
-    def _b64(b: bytes, n: int) -> str:
-        out = []
-        for _ in range(n):
-            out.append(CHARS[b[0] & 0x3F])
-            out.append(CHARS[(b[0] >> 6 | b[1] << 2) & 0x3F])
-            out.append(CHARS[(b[1] >> 4 | b[2] << 4) & 0x3F])
-            out.append(CHARS[b[2] >> 2 & 0x3F])
-            b = b[3:]
-        return "".join(out)
-
     pw = password.encode()
     sa = salt.encode()
 
@@ -39,8 +31,8 @@ def _sha512_crypt(password: str, salt: str, rounds: int = 656000) -> str:
     a_ctx = hashlib.sha512()
     a_ctx.update(pw)
     a_ctx.update(sa)
-    # XOR in bytes of digest_b
-    for i, b in enumerate(pw):
+    # Mix in bytes of digest_b
+    for i in range(len(pw)):
         a_ctx.update(bytes([digest_b[i % 64]]))
 
     # Step 9-10: bit-based mixing
@@ -87,16 +79,6 @@ def _sha512_crypt(password: str, salt: str, rounds: int = 656000) -> str:
             c_ctx.update(p_str)
         c = c_ctx.digest()
 
-    # Encode final hash with the crypt(3) SHA-512 permutation
-    def tr(a: int, b: int, c: int) -> str:
-        v = (c[a] << 16) | (c[b] << 8) | c[c_idx]
-        return (
-            CHARS[v & 0x3F]
-            + CHARS[(v >> 6) & 0x3F]
-            + CHARS[(v >> 12) & 0x3F]
-            + CHARS[(v >> 18) & 0x3F]
-        )
-
     # SHA-512 interleaving pattern from the spec
     permuted = []
     pairs = [
@@ -109,14 +91,14 @@ def _sha512_crypt(password: str, salt: str, rounds: int = 656000) -> str:
     ]
     for a, b, c_idx in pairs:
         v = (c[a] << 16) | (c[b] << 8) | c[c_idx]
-        permuted.append(CHARS[v & 0x3F])
-        permuted.append(CHARS[(v >> 6) & 0x3F])
-        permuted.append(CHARS[(v >> 12) & 0x3F])
-        permuted.append(CHARS[(v >> 18) & 0x3F])
+        permuted.append(_CRYPT_CHARS[v & 0x3F])
+        permuted.append(_CRYPT_CHARS[(v >> 6) & 0x3F])
+        permuted.append(_CRYPT_CHARS[(v >> 12) & 0x3F])
+        permuted.append(_CRYPT_CHARS[(v >> 18) & 0x3F])
     # Last byte
     v = c[63]
-    permuted.append(CHARS[v & 0x3F])
-    permuted.append(CHARS[(v >> 6) & 0x3F])
+    permuted.append(_CRYPT_CHARS[v & 0x3F])
+    permuted.append(_CRYPT_CHARS[(v >> 6) & 0x3F])
 
     hash_str = "".join(permuted)
     return f"$6$rounds={rounds}${salt}${hash_str}"
@@ -131,10 +113,8 @@ def hash_password(plaintext: str) -> str:
     Returns:
         A string of the form: $6$rounds=656000$<salt>$<hash>
     """
-    # Generate a 16-char random salt from the crypt(3) alphabet
-    CHARS = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
     raw = os.urandom(12)
-    salt = "".join(CHARS[b % 64] for b in raw)
+    salt = "".join(_CRYPT_CHARS[b % 64] for b in raw)
     return _sha512_crypt(plaintext, salt, rounds=656000)
 
 
@@ -145,11 +125,20 @@ def verify_password(plaintext: str, hashed: str) -> bool:
     parts = hashed.split("$")
     # Format: ['', '6', 'rounds=N', 'salt', 'hash'] or ['', '6', 'salt', 'hash']
     if len(parts) == 5 and parts[2].startswith("rounds="):
-        rounds = int(parts[2].split("=")[1])
+        try:
+            rounds = int(parts[2].split("=", 1)[1])
+        except ValueError:
+            return False
+        if not (_MIN_ROUNDS <= rounds <= _MAX_ROUNDS):
+            return False
         salt = parts[3]
+        candidate = _sha512_crypt(plaintext, salt, rounds)
     elif len(parts) == 4:
         rounds = 5000
         salt = parts[2]
+        default_round_hash = _sha512_crypt(plaintext, salt, rounds)
+        # Re-format without explicit rounds=5000 segment to match input format
+        candidate = f"$6${salt}${default_round_hash.rsplit('$', 1)[1]}"
     else:
         return False
-    return _sha512_crypt(plaintext, salt, rounds) == hashed
+    return hmac.compare_digest(candidate, hashed)

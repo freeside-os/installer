@@ -1,6 +1,5 @@
 """Unit tests for execute_bootstrap progress and output callbacks."""
 
-import pytest
 from freeside_installer.models import FreesideInstallation
 from freeside_installer.usecases.bootstrap import execute_bootstrap
 

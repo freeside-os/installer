@@ -16,7 +16,7 @@ freeside-install --plan-only
 # Execute from a pre-written plan (skip TUI)
 freeside-install --from-plan /path/to/installation-plan.toml
 
-# Post-boot hydration (called by freeside-hydrate.service)
+# Post-boot hydration (called by freeside-post-install.service)
 freeside-install post-install
 ```
 
@@ -52,7 +52,7 @@ src/freeside_installer/
 └── utils/              # Block device enumeration, password hashing
 ```
 
-See the [Installer Specification](file:///home/dq/Code/freeside/installer.md) (FS-SPEC-007) for the full design.
+See the [System Architecture Specification](../docs/specifications/system_architecture.md) for the full design.
 
 ## Development
 

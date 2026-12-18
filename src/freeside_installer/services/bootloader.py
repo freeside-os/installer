@@ -39,9 +39,9 @@ class BootloaderService:
     def deploy_uki(self, target_root: Path) -> None:
         """Discover pre-assembled UKI PE binary in target rootfs and deploy to ESP.
 
-        No loader entries are created — systemd-boot auto-discovers UKIs
-        in /EFI/Linux/ as Type #2 boot entries. Root discovery is handled
-        by systemd-gpt-auto-generator via the Discoverable Partitions Spec.
+        Stages the UKI at /boot/EFI/freeside/uki-<kver>.efi and creates the initial
+        Type #1 loader entry (/boot/loader/entries/freeside-gen0.conf) with
+        ``options rootflags=subvol=@rootfs_gen0`` per FLIP-0002 Phase 1.
         """
         # 1. Search for pre-compiled UKI under target's /usr/lib/kernel/
         kernel_dir = target_root / "usr" / "lib" / "kernel"
@@ -58,32 +58,42 @@ class BootloaderService:
             uki_src = uki_candidates[0]
         logger.info("Discovered UKI binary: %s", uki_src)
 
-        # 2. Create ESP target directories
-        esp_linux_dir = target_root / "boot" / "EFI" / "Linux"
-        esp_boot_dir = target_root / "boot" / "EFI" / "BOOT"
-        self._runner.run(["mkdir", "-p", str(esp_linux_dir)], superuser=True)
-        self._runner.run(["mkdir", "-p", str(esp_boot_dir)], superuser=True)
+        # 2. Create ESP target directories (/boot/EFI/freeside and /boot/loader/entries)
+        esp_freeside_dir = target_root / "boot" / "EFI" / "freeside"
+        entries_dir = target_root / "boot" / "loader" / "entries"
+        self._runner.run(["mkdir", "-p", str(esp_freeside_dir)], superuser=True)
+        self._runner.run(["mkdir", "-p", str(entries_dir)], superuser=True)
 
-        # 3. Copy UKI binary to ESP
-        uki_linux_dest = esp_linux_dir / "freeside.efi"
-        uki_boot_dest = esp_boot_dir / "BOOTX64.EFI"
-        logger.info("Deploying UKI to ESP Linux directory: %s → %s", uki_src, uki_linux_dest)
-        self._runner.run(["cp", str(uki_src), str(uki_linux_dest)], superuser=True)
-        self._runner.run(["cp", str(uki_src), str(uki_boot_dest)], superuser=True)
+        # 3. Copy UKI binary to deduplicated ESP freeside directory
+        uki_dest = esp_freeside_dir / uki_src.name
+        logger.info("Deploying UKI to ESP freeside directory: %s → %s", uki_src, uki_dest)
+        self._runner.run(["cp", str(uki_src), str(uki_dest)], superuser=True)
 
-        # 4. Create minimal loader.conf (just timeout, no default needed —
-        #    systemd-boot auto-discovers UKIs in /EFI/Linux/)
+        # 4. Write loader.conf and initial freeside-gen0.conf Type #1 entry
         import tempfile
-        loader_conf = "timeout 3\n"
+        loader_conf = "timeout 3\ndefault freeside-*\n"
+        gen0_conf = (
+            "title      Freeside OS (Generation 0)\n"
+            "version    0\n"
+            "sort-key   freeside\n"
+            f"efi        /EFI/freeside/{uki_src.name}\n"
+            "options    rootflags=subvol=@rootfs_gen0\n"
+        )
         with tempfile.NamedTemporaryFile(mode="w", delete=False) as f:
             f.write(loader_conf)
             loader_tmp = Path(f.name)
+        with tempfile.NamedTemporaryFile(mode="w", delete=False) as f:
+            f.write(gen0_conf)
+            entry_tmp = Path(f.name)
         try:
             self._runner.run(["mkdir", "-p", f"{target_root}/boot/loader"], superuser=True)
             self._runner.run(["cp", str(loader_tmp), f"{target_root}/boot/loader/loader.conf"], superuser=True)
+            self._runner.run(["cp", str(entry_tmp), f"{entries_dir}/freeside-gen0.conf"], superuser=True)
         finally:
             if loader_tmp.exists():
                 loader_tmp.unlink()
+            if entry_tmp.exists():
+                entry_tmp.unlink()
 
     def enroll_tpm2(self, device: str) -> None:
         """Enroll TPM2 hardware keys for automatic LUKS2 unsealing."""

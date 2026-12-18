@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from freeside_installer.guards import assert_live_environment
@@ -85,9 +86,6 @@ def _is_mounted(path: Path) -> bool:
         return f" {path.resolve()} " in mounts or f" {path} " in mounts
     except OSError:
         return False
-
-
-from collections.abc import Callable
 
 
 def execute_bootstrap(
@@ -177,6 +175,7 @@ def execute_bootstrap(
         else:
             seeding.extract_system_archives(TARGET_ROOT)
             seeding.create_usrmerge_symlinks(TARGET_ROOT)
+            seeding.install_stage2_installer(TARGET_ROOT)
             tracker.mark_step_completed("seeding")
 
         # ── Step 4: Provisioning ──────────────────────────────────────────
@@ -196,18 +195,27 @@ def execute_bootstrap(
                 shell=plan.user.shell,
             )
 
-            # Write plan to a temp file, then stage it
-            with tempfile.NamedTemporaryFile(
-                mode="w", suffix=".toml", delete=False, prefix="freeside-plan-"
-            ) as f:
-                plan_tmp = Path(f.name)
-            write_plan(plan, plan_tmp)
-            provisioning.stage_installation_plan(TARGET_ROOT, plan_tmp)
+            # Write plan to a mode-0600 temp file, stage it, and always remove the temp file
+            fd, raw_tmp = tempfile.mkstemp(suffix=".toml", prefix="freeside-plan-")
+            os.close(fd)
+            plan_tmp = Path(raw_tmp)
+            try:
+                write_plan(plan, plan_tmp)
+                provisioning.stage_installation_plan(TARGET_ROOT, plan_tmp)
+            finally:
+                plan_tmp.unlink(missing_ok=True)
+            provisioning.seed_straylight_desired_state(
+                TARGET_ROOT,
+                profile=plan.identity.profile,
+            )
+            provisioning.seed_initial_tree_ledger(TARGET_ROOT, profile="core")
             tracker.mark_step_completed("provisioning")
 
         # ── Step 5: Bootloader & TPM2 ─────────────────────────────────────
         report_step(5, "Bootloader configuration & TPM2 enrollment")
-        if tracker.is_step_completed("bootloader_setup") and Path(TARGET_ROOT / "boot/EFI/Linux/freeside.efi").exists():
+        if tracker.is_step_completed("bootloader_setup") and (
+            TARGET_ROOT / "boot/loader/entries/freeside-gen0.conf"
+        ).exists():
             logger.info("Bootloader already configured. Skipping bootloader setup.")
         else:
             bootloader.install_systemd_boot(TARGET_ROOT)

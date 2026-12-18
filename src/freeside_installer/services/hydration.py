@@ -37,8 +37,7 @@ class HydrationService:
         hydration = HydrationService(runner)
         interfaces = hydration.detect_interfaces()
         hydration.wait_for_connectivity(timeout=30)
-        hydration.run_straylight_sync(profile="desktop")
-        hydration.disable_hydration_service()
+        hydration.run_straylight_sync()
     """
 
     def __init__(self, runner: CommandRunner) -> None:
@@ -83,12 +82,7 @@ class HydrationService:
         logger.warning("Network connectivity not established within %ds", timeout)
         return False
 
-    def run_straylight_sync(self, profile: str) -> None:
-        """Execute straylight sync --profile <profile>, streaming output."""
-        logger.info("Running straylight sync --profile %s", profile)
-        self._runner.run(["straylight", "sync", "--profile", profile], superuser=True)
-
-    def disable_hydration_service(self) -> None:
-        """Disable freeside-hydrate.service so it doesn't run again."""
-        logger.info("Disabling freeside-hydrate.service")
-        self._runner.run(["systemctl", "disable", "freeside-hydrate.service"], superuser=True)
+    def run_straylight_sync(self) -> None:
+        """Execute straylight sync (reads desired state from /etc/freeside/packages.toml)."""
+        logger.info("Running straylight sync")
+        self._runner.run(["straylight", "sync"], superuser=True)

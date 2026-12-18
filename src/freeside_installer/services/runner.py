@@ -12,8 +12,27 @@ from __future__ import annotations
 
 import logging
 import subprocess
+from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
+
+
+def _redact_cmd(cmd: list[str]) -> str:
+    """Format a command list for logs, callbacks, and errors with --password values masked."""
+    out: list[str] = []
+    redact_next = False
+    for arg in cmd:
+        if redact_next:
+            out.append("<redacted>")
+            redact_next = False
+        elif arg == "--password":
+            out.append(arg)
+            redact_next = True
+        elif arg.startswith("--password="):
+            out.append("--password=<redacted>")
+        else:
+            out.append(arg)
+    return " ".join(out)
 
 
 class InstallerError(Exception):
@@ -23,11 +42,9 @@ class InstallerError(Exception):
         self.cmd = cmd
         self.returncode = returncode
         self.stderr = stderr
-        cmd_str = " ".join(cmd)
+        cmd_str = _redact_cmd(cmd)
         super().__init__(f"Command failed (rc={returncode}): {cmd_str}\n{stderr}")
 
-
-from collections.abc import Callable
 
 class CommandRunner:
     """Executes shell commands with optional superuser elevation and dry-run support.
@@ -85,7 +102,7 @@ class CommandRunner:
         effective_cmd = (["run0"] + cmd) if superuser else cmd
         self._executed_commands.append(effective_cmd)
 
-        cmd_str = " ".join(effective_cmd)
+        cmd_str = _redact_cmd(effective_cmd)
         if cb:
             cb(f"$ {cmd_str}")
 

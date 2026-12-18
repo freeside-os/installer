@@ -12,7 +12,7 @@ from freeside_installer.models import (
     StorageConfig,
     UserConfig,
 )
-from freeside_installer.plan_io import PLAN_HEADER, read_plan, write_plan
+from freeside_installer.plan_io import read_plan, write_plan
 
 
 def make_valid_plan() -> FreesideInstallation:
@@ -59,12 +59,13 @@ class TestPlanIO:
         assert "FREESIDE SYSTEM CONSTRUCT DEPLOYMENT BLUEPRINT" in content
 
     def test_atomic_write_uses_temp_file(self, tmp_path: Path):
-        """write_plan should produce no .tmp file after completion."""
+        """write_plan should produce no .tmp file after completion and enforce mode 0600."""
         plan = make_valid_plan()
         out = tmp_path / "plan.toml"
         write_plan(plan, out)
         assert out.exists()
         assert not (tmp_path / "plan.toml.tmp").exists()
+        assert (out.stat().st_mode & 0o777) == 0o600
 
     def test_read_missing_file_raises(self, tmp_path: Path):
         with pytest.raises(FileNotFoundError):

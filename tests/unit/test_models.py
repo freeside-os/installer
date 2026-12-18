@@ -99,6 +99,11 @@ class TestFreesideInstallationValidation:
         )
         plan.validate()
 
+    def test_core_and_dev_profiles_accepted(self):
+        for profile in ("core", "dev"):
+            plan = make_valid_plan(identity=IdentityConfig(profile=profile))
+            plan.validate()
+
     def test_invalid_password_hash_prefix(self):
         plan = make_valid_plan(
             user=UserConfig(

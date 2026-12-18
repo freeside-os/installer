@@ -31,3 +31,8 @@ class TestHashPassword:
     def test_empty_password_hashes(self):
         result = hash_password("")
         assert result.startswith("$6$")
+
+    def test_verify_rejects_malformed_or_out_of_range_rounds(self):
+        assert not verify_password("pw", "$6$rounds=notanint$salt$hash")
+        assert not verify_password("pw", "$6$rounds=5$salt$hash")
+        assert not verify_password("pw", "$6$rounds=999999999$salt$hash")
