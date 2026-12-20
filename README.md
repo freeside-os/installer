@@ -2,7 +2,7 @@
 
 **`freeside-install`** — Declarative Installation & Hydration Pipeline for Freeside OS.
 
-A Python CLI + Textual TUI application that orchestrates both the offline Stage 1 hardware provisioning (from the Live ISO) and the post-boot Stage 2 profile hydration (`post-install`).
+A Python CLI + Textual TUI application that orchestrates offline Stage 1 hardware provisioning and network carryover from the Live ISO. Profile hydration is performed on first login via `straylight sync`.
 
 ## Usage
 
@@ -16,8 +16,8 @@ freeside-install --plan-only
 # Execute from a pre-written plan (skip TUI)
 freeside-install --from-plan /path/to/installation-plan.toml
 
-# Post-boot hydration (called by freeside-post-install.service)
-freeside-install post-install
+# Configure Live ISO networking (Wi-Fi via iwctl, DHCP, or static IP) before installing
+freeside-install network
 ```
 
 ## Architecture
@@ -42,11 +42,11 @@ src/freeside_installer/
 │   ├── seeding.py      # SeedingService: archive extraction
 │   ├── provisioning.py # ProvisioningService: sysusers, useradd
 │   ├── bootloader.py   # BootloaderService: systemd-boot, UKI, TPM2
-│   └── hydration.py    # HydrationService: network, straylight sync
+│   └── network.py      # NetworkService: sysfs/procfs detection, iwctl, networkctl
 ├── usecases/           # Stateless workflow coordination
 │   ├── plan_wizard.py  # TUI screens → InstallationPlan
-│   ├── stage1.py       # Offline provisioning pipeline
-│   └── stage2.py       # Post-boot hydration pipeline
+│   ├── bootstrap.py    # Stage 1 provisioning pipeline (with network config carryover)
+│   └── network.py      # Live ISO interactive network setup
 ├── tui/                # Textual TUI presentation layer
 │   ├── app.py, theme.py, screens/, widgets/
 └── utils/              # Block device enumeration, password hashing

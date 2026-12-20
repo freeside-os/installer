@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import tomllib
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -108,23 +108,69 @@ class TestProvisioningService:
         assert "0600" in chmod_cmd
         assert "installation-plan.toml" in chmod_cmd[-1]
 
-    def test_install_stage2_installer_found_and_missing(self, tmp_path: Path):
-        pkg_dir = tmp_path / "pkgs"
-        pkg_dir.mkdir()
-        seeding = SeedingService(self.runner)
+    def test_copy_network_config_carries_over_iwd_and_networkd_files(self, tmp_path: Path):
+        target_root = tmp_path / "target"
+        iwd_dir = tmp_path / "iwd"
+        network_dir = tmp_path / "network"
+        iwd_dir.mkdir()
+        network_dir.mkdir()
+        (iwd_dir / "FreesideNet.psk").write_text("[Security]\nPassphrase=secret\n", encoding="utf-8")
+        (iwd_dir / "symlink.psk").symlink_to("/etc/shadow")
+        (network_dir / "90-static.network").write_text("[Match]\nName=eth0\n", encoding="utf-8")
 
-        # Missing tarball returns False without error
-        assert seeding.install_stage2_installer(tmp_path / "target", search_dirs=(pkg_dir,)) is False
+        prov = ProvisioningService(self.runner)
+        copied = prov.copy_network_config(target_root, iwd_dir=iwd_dir, network_dir=network_dir)
 
-        # Present tarball invokes straylight pkg install
-        tarball = pkg_dir / "freeside-installer-1.0.0-1.tar.gz"
-        tarball.write_bytes(b"tarball")
-        assert seeding.install_stage2_installer(tmp_path / "target", search_dirs=(pkg_dir,)) is True
-        cmd = self.runner.history[-1]
-        assert "straylight" in cmd
-        assert "pkg" in cmd
-        assert "install" in cmd
-        assert str(tarball) in cmd
+        assert copied == 2
+        cmds = self.runner.history
+        assert not any("symlink.psk" in arg for c in cmds for arg in c)
+        assert any(
+            c[-4:] == ["cp", "-p", "--", str(iwd_dir / "FreesideNet.psk"), str(target_root / "var/lib/iwd/FreesideNet.psk")]
+            or (
+                "cp" in c
+                and "--" in c
+                and str(iwd_dir / "FreesideNet.psk") in c
+                and str(target_root / "var/lib/iwd/FreesideNet.psk") in c
+            )
+            for c in cmds
+        )
+        assert any(
+            "chmod" in c and "0600" in c and "--" in c and str(target_root / "var/lib/iwd/FreesideNet.psk") in c
+            for c in cmds
+        )
+        assert any(
+            "cp" in c
+            and "--" in c
+            and str(network_dir / "90-static.network") in c
+            and str(target_root / "var/lib/freeside/mutable-etc/systemd/network/90-static.network") in c
+            for c in cmds
+        )
+        assert any(
+            "chmod" in c
+            and "0644" in c
+            and "--" in c
+            and str(target_root / "var/lib/freeside/mutable-etc/systemd/network/90-static.network") in c
+            for c in cmds
+        )
+
+    def test_copy_network_config_falls_back_on_permission_error(self, tmp_path: Path):
+        target_root = tmp_path / "target"
+        iwd_dir = tmp_path / "iwd"
+        iwd_dir.mkdir()
+
+        runner = CommandRunner(dry_run=False)
+        prov = ProvisioningService(runner)
+
+        fake_find_res = MagicMock(returncode=0, stdout=f"{iwd_dir / 'MyNet.psk'}\n")
+        with (
+            patch.object(Path, "is_dir", side_effect=[PermissionError("denied"), False]),
+            patch.object(runner, "run", side_effect=[fake_find_res, MagicMock(), MagicMock(), MagicMock(), MagicMock()]) as mock_run,
+        ):
+            copied = prov.copy_network_config(target_root, iwd_dir=iwd_dir, network_dir=tmp_path / "missing")
+
+        assert copied == 1
+        find_cmd = mock_run.call_args_list[0].args[0]
+        assert find_cmd[:3] == ["find", str(iwd_dir), "-maxdepth"]
 
     def test_seed_straylight_desired_state_commands_and_content(self, tmp_path: Path):
         real_runner = CommandRunner(dry_run=False)

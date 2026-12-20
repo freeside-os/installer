@@ -74,3 +74,15 @@ class TestCommandRunnerLive:
         err = InstallerError(["useradd", "--password=$6$secret$hash", "case"], 1, "boom")
         assert "$6$secret$hash" not in str(err)
         assert "--password=<redacted>" in str(err)
+
+    def test_passphrase_redacted_in_callbacks_and_errors(self):
+        lines: list[str] = []
+        runner = CommandRunner(dry_run=True, output_callback=lines.append)
+        runner.run(["iwctl", "--passphrase", "wifi-secret", "station", "wlan0", "connect", "Net"])
+        assert all("wifi-secret" not in line for line in lines)
+        assert any("--passphrase <redacted>" in line for line in lines)
+        assert "wifi-secret" in runner.history[0]
+
+        err = InstallerError(["iwctl", "--passphrase=wifi-secret"], 1, "boom")
+        assert "wifi-secret" not in str(err)
+        assert "--passphrase=<redacted>" in str(err)

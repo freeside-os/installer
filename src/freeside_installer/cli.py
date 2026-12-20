@@ -1,6 +1,6 @@
 """Freeside OS Installer CLI entry point.
 
-Provides subcommands to plan, apply, install, or run post-install hydration.
+Provides subcommands to configure Live ISO networking, plan, apply, or run the installer.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import click
 
-from freeside_installer.guards import assert_installed_environment, assert_live_environment
+from freeside_installer.guards import assert_live_environment
 
 
 def run_safely(func, *args, **kwargs) -> None:
@@ -87,7 +87,12 @@ def apply(plan_path: str, passphrase_file: str | None) -> None:
         passphrase = click.prompt("LUKS passphrase", hide_input=True)
 
     run_safely(execute_bootstrap, installation_config, passphrase=passphrase)
-    click.echo("\n[+] Stage 1 installation complete. Please restart the system to continue the installation.")
+    click.echo(
+        "\n[+] Stage 1 installation complete!\n"
+        "    1. Reboot into the installed system.\n"
+        "    2. Complete the systemd-firstboot configuration prompts.\n"
+        "    3. Run 'straylight sync' on first login to hydrate your selected profile."
+    )
 
 
 @main.command()
@@ -99,13 +104,13 @@ def install(dry_run: bool) -> None:
     run_wizard(plan_only=False, dry_run=dry_run)
 
 
-@main.command(name="post-install")
-def post_install() -> None:
-    """Stage 2: Post-boot profile hydration via straylight sync."""
-    assert_installed_environment()
-    from freeside_installer.usecases.hydrate import execute_hydrate
+@main.command()
+def network() -> None:
+    """Configure Live ISO network connectivity (Wi-Fi, DHCP, or static IP)."""
+    assert_live_environment()
+    from freeside_installer.usecases.network import execute_network_setup
 
-    run_safely(execute_hydrate)
+    run_safely(execute_network_setup)
 
 
 if __name__ == "__main__":

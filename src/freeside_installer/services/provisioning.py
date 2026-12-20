@@ -156,3 +156,62 @@ class ProvisioningService:
             self._runner.run(["chmod", "0644", str(dest_file)], superuser=True)
         finally:
             tmp_path.unlink(missing_ok=True)
+
+    def _list_regular_files(self, directory: Path, pattern: str) -> list[Path]:
+        """List non-symlink regular files matching pattern, falling back to superuser find on PermissionError."""
+        try:
+            if not directory.is_dir():
+                return []
+            return sorted(
+                p for p in directory.glob(pattern) if not p.is_symlink() and p.is_file()
+            )
+        except PermissionError:
+            result = self._runner.run(
+                ["find", str(directory), "-maxdepth", "1", "-type", "f", "-name", pattern],
+                superuser=True,
+                capture=True,
+                check=False,
+            )
+            if result.returncode != 0 or not result.stdout:
+                return []
+            return sorted(Path(line.strip()) for line in result.stdout.splitlines() if line.strip())
+        except OSError:
+            return []
+
+    def copy_network_config(
+        self,
+        target_root: Path,
+        *,
+        iwd_dir: Path = Path("/var/lib/iwd"),
+        network_dir: Path = Path("/etc/systemd/network"),
+    ) -> int:
+        """Carry over Live ISO Wi-Fi (.psk) and systemd-networkd (.network) configs to target."""
+        copied = 0
+
+        psk_files = self._list_regular_files(iwd_dir, "*.psk")
+        if psk_files:
+            dest_iwd = target_root / "var" / "lib" / "iwd"
+            self._runner.run(["mkdir", "-p", str(dest_iwd)], superuser=True)
+            self._runner.run(["chmod", "0700", str(dest_iwd)], superuser=True)
+            for src in psk_files:
+                dst = dest_iwd / src.name
+                self._runner.run(["cp", "-p", "--", str(src), str(dst)], superuser=True)
+                self._runner.run(["chmod", "0600", "--", str(dst)], superuser=True)
+                copied += 1
+
+        net_files = self._list_regular_files(network_dir, "*.network")
+        if net_files:
+            dest_net = (
+                target_root / "var" / "lib" / "freeside" / "mutable-etc" / "systemd" / "network"
+            )
+            self._runner.run(["mkdir", "-p", str(dest_net)], superuser=True)
+            self._runner.run(["chmod", "0755", str(dest_net)], superuser=True)
+            for src in net_files:
+                dst = dest_net / src.name
+                self._runner.run(["cp", "-p", "--", str(src), str(dst)], superuser=True)
+                self._runner.run(["chmod", "0644", "--", str(dst)], superuser=True)
+                copied += 1
+
+        if copied:
+            logger.info("Carried over %d network configuration file(s) to target", copied)
+        return copied

@@ -14,6 +14,56 @@ from freeside_installer.services.runner import CommandRunner
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_KERNEL_CMDLINE = (
+    "root=gpt-auto rw console=tty0 console=ttyS0,115200n8 "
+    "earlyprintk=serial,ttyS0,115200 fsck.mode=skip"
+)
+
+
+def _normalize_cmdline(raw: str) -> str:
+    """Normalize kernel command line whitespace and strip rootflags= tokens."""
+    return " ".join(tok for tok in raw.split() if not tok.startswith("rootflags="))
+
+
+def _read_base_cmdline(target_root: Path) -> str:
+    """Read and normalize base kernel parameters from /usr/lib/kernel/cmdline."""
+    cmdline_path = target_root / "usr" / "lib" / "kernel" / "cmdline"
+    try:
+        raw = cmdline_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        logger.warning(
+            "Could not read %s (%s); falling back to DEFAULT_KERNEL_CMDLINE",
+            cmdline_path,
+            exc,
+        )
+        return DEFAULT_KERNEL_CMDLINE
+
+    normalized = _normalize_cmdline(raw)
+    if not normalized:
+        logger.warning(
+            "%s is empty after normalization; falling back to DEFAULT_KERNEL_CMDLINE",
+            cmdline_path,
+        )
+        return DEFAULT_KERNEL_CMDLINE
+    return normalized
+
+
+def format_gen0_entry(uki_name: str, base_cmdline: str) -> str:
+    """Format the Type #1 systemd-boot loader entry for generation 0."""
+    base = _normalize_cmdline(base_cmdline)
+    options = (
+        f"{base} rootflags=subvol=@rootfs_gen0"
+        if base
+        else "rootflags=subvol=@rootfs_gen0"
+    )
+    return (
+        "title      Freeside OS (Generation 0)\n"
+        "version    0\n"
+        "sort-key   freeside\n"
+        f"efi        /EFI/freeside/{uki_name}\n"
+        f"options    {options}\n"
+    )
+
 
 class BootloaderService:
     """Manages systemd-boot installation, UKI deployment, and TPM2 enrollment.
@@ -40,8 +90,13 @@ class BootloaderService:
         """Discover pre-assembled UKI PE binary in target rootfs and deploy to ESP.
 
         Stages the UKI at /boot/EFI/freeside/uki-<kver>.efi and creates the initial
-        Type #1 loader entry (/boot/loader/entries/freeside-gen0.conf) with
-        ``options rootflags=subvol=@rootfs_gen0`` per FLIP-0002 Phase 1.
+        Type #1 loader entry (/boot/loader/entries/freeside-gen0.conf).
+
+        Because systemd-boot Type #1 ``options`` replaces the UKI's embedded
+        ``.cmdline`` section when Secure Boot is disabled, base kernel parameters
+        from ``/usr/lib/kernel/cmdline`` (or ``DEFAULT_KERNEL_CMDLINE`` if absent)
+        must be included alongside ``rootflags=subvol=@rootfs_gen0`` per FLIP-0002
+        Phase 1.
         """
         # 1. Search for pre-compiled UKI under target's /usr/lib/kernel/
         kernel_dir = target_root / "usr" / "lib" / "kernel"
@@ -72,13 +127,8 @@ class BootloaderService:
         # 4. Write loader.conf and initial freeside-gen0.conf Type #1 entry
         import tempfile
         loader_conf = "timeout 3\ndefault freeside-*\n"
-        gen0_conf = (
-            "title      Freeside OS (Generation 0)\n"
-            "version    0\n"
-            "sort-key   freeside\n"
-            f"efi        /EFI/freeside/{uki_src.name}\n"
-            "options    rootflags=subvol=@rootfs_gen0\n"
-        )
+        base_cmdline = _read_base_cmdline(target_root)
+        gen0_conf = format_gen0_entry(uki_src.name, base_cmdline)
         with tempfile.NamedTemporaryFile(mode="w", delete=False) as f:
             f.write(loader_conf)
             loader_tmp = Path(f.name)

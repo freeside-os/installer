@@ -18,18 +18,20 @@ logger = logging.getLogger(__name__)
 
 
 def _redact_cmd(cmd: list[str]) -> str:
-    """Format a command list for logs, callbacks, and errors with --password values masked."""
+    """Format a command list for logs, callbacks, and errors with secret flag values masked."""
     out: list[str] = []
     redact_next = False
     for arg in cmd:
         if redact_next:
             out.append("<redacted>")
             redact_next = False
-        elif arg == "--password":
+        elif arg in ("--password", "--passphrase"):
             out.append(arg)
             redact_next = True
         elif arg.startswith("--password="):
             out.append("--password=<redacted>")
+        elif arg.startswith("--passphrase="):
+            out.append("--passphrase=<redacted>")
         else:
             out.append(arg)
     return " ".join(out)

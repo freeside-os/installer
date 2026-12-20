@@ -130,10 +130,12 @@ class InstallationScreen(Screen):
             bar.progress = 100
             status.update(
                 "[bold #34d399]✓ Stage 1 System Installation Completed Successfully![/bold #34d399]\n"
-                "[bold #f59e0b]Please restart the system to continue the installation.[/bold #f59e0b]"
+                "[bold #f59e0b]1. Reboot into the installed system.\n"
+                "2. Complete the systemd-firstboot configuration prompts.\n"
+                "3. Run 'straylight sync' on first login to hydrate your selected profile.[/bold #f59e0b]"
             )
             log.write("[bold #34d399]✓ System bootstrap completed successfully. Unmounted and sealed.[/bold #34d399]")
-            log.write("[bold #f59e0b]Please restart the system to continue the installation.[/bold #f59e0b]")
+            log.write("[bold #f59e0b]Next steps: 1) Reboot, 2) Complete systemd-firstboot, 3) Run 'straylight sync' on first login.[/bold #f59e0b]")
             reboot_btn.disabled = False
         except Exception as exc:
             status.update(f"[bold #f87171]✗ Installation failed: {exc}[/bold #f87171]")

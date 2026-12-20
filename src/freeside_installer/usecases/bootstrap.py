@@ -175,7 +175,6 @@ def execute_bootstrap(
         else:
             seeding.extract_system_archives(TARGET_ROOT)
             seeding.create_usrmerge_symlinks(TARGET_ROOT)
-            seeding.install_stage2_installer(TARGET_ROOT)
             tracker.mark_step_completed("seeding")
 
         # ── Step 4: Provisioning ──────────────────────────────────────────
@@ -209,6 +208,7 @@ def execute_bootstrap(
                 profile=plan.identity.profile,
             )
             provisioning.seed_initial_tree_ledger(TARGET_ROOT, profile="core")
+            provisioning.copy_network_config(TARGET_ROOT)
             tracker.mark_step_completed("provisioning")
 
         # ── Step 5: Bootloader & TPM2 ─────────────────────────────────────

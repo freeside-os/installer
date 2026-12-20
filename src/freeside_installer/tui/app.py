@@ -9,12 +9,7 @@ from freeside_installer.tui.theme import CYBERDECK_CSS
 
 
 class FreesideInstallerApp(App):
-    """Main Textual application for the Freeside installer.
-
-    Supports two modes:
-      - mode="wizard": Interactive 3-screen installation wizard.
-      - mode="hydration": Jump directly to the Stage 2 hydration screen.
-    """
+    """Main Textual application for the Freeside Stage 1 installer."""
 
     CSS = CYBERDECK_CSS
     TITLE = "FREESIDE OS INSTALLER"
@@ -73,9 +68,6 @@ class FreesideInstallerApp(App):
         return WizardResult(plan=self.result_plan, passphrase=self.passphrase)
 
     def on_mount(self) -> None:
-        if self.mode == "hydration":
-            from freeside_installer.tui.screens.hydration import HydrationScreen
-            self.push_screen(HydrationScreen())
-        else:
-            from freeside_installer.tui.screens.partitions import PartitionsScreen
-            self.push_screen(PartitionsScreen())
+        from freeside_installer.tui.screens.partitions import PartitionsScreen
+
+        self.push_screen(PartitionsScreen())
