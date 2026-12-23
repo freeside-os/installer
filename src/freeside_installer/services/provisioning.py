@@ -118,7 +118,7 @@ class ProvisioningService:
         *,
         profile: str = "core",
     ) -> None:
-        """Seed /usr/lib/freeside/tree.toml reflecting Gen 0 db/*.files packages."""
+        """Seed /usr/lib/freeside/state.toml reflecting Gen 0 db/*.files packages."""
         db_dir = target_root / "usr" / "lib" / "freeside" / "db"
         pkg_names: list[str] = []
         if db_dir.is_dir():
@@ -126,6 +126,7 @@ class ProvisioningService:
 
         synced_at = str(int(time.time()))
         lines = [
+            'branch = "main"',
             'tree = "gen0"',
             f"profile = {json.dumps(profile)}",
             f"synced_at = {json.dumps(synced_at)}",
@@ -143,8 +144,8 @@ class ProvisioningService:
         content = "\n".join(lines)
 
         dest_dir = target_root / "usr" / "lib" / "freeside"
-        dest_file = dest_dir / "tree.toml"
-        logger.info("Seeding Gen 0 tree ledger → %s (%d packages)", dest_file, len(pkg_names))
+        dest_file = dest_dir / "state.toml"
+        logger.info("Seeding Gen 0 state ledger → %s (%d packages)", dest_file, len(pkg_names))
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".toml", delete=False, prefix="freeside-tree-", encoding="utf-8"
         ) as f:
