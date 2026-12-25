@@ -173,7 +173,7 @@ class TestBtrfsService:
             "overlay",
             "overlay",
             "-o",
-            "lowerdir=/mnt/target/usr/share/freeside/etc,upperdir=/mnt/target/var/lib/freeside/mutable-etc,workdir=/mnt/target/var/lib/freeside/etc-work,redirect_dir=on,index=on,xino=on",
+            "lowerdir=/mnt/target/usr/share/freeside/etc,upperdir=/mnt/target/var/lib/freeside/mutable-etc,workdir=/mnt/target/var/lib/freeside/etc-work,redirect_dir=on,index=off,xino=on",
             "/mnt/target/etc",
         ] in self.runner.history
         assert Path("/mnt/target/etc") in self.btrfs.active_mounts

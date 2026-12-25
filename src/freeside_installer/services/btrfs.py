@@ -136,7 +136,7 @@ class BtrfsService:
             ["chmod", "0700", str(work_dir)],
             superuser=True,
         )
-        options = f"lowerdir={lower_dir},upperdir={upper_dir},workdir={work_dir},redirect_dir=on,index=on,xino=on"
+        options = f"lowerdir={lower_dir},upperdir={upper_dir},workdir={work_dir},redirect_dir=on,index=off,xino=on"
         self._runner.run(
             ["mount", "-t", "overlay", "overlay", "-o", options, str(etc_dir)],
             superuser=True,
