@@ -224,6 +224,7 @@ def execute_bootstrap(
                 bootloader.enroll_tpm2(plan.storage.root_partition)
             tracker.mark_step_completed("bootloader_setup")
 
+        btrfs.seal_rootfs(TARGET_ROOT)
         logger.info("Stage 1 complete. Unmounting and sealing.")
         tracker.clear()
 

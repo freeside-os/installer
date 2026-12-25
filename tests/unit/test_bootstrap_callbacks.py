@@ -122,5 +122,11 @@ def test_execute_bootstrap_mounts_and_unmounts_etc_overlay(monkeypatch):
         i for i, cmd in enumerate(recorded_cmds) if cmd == ["umount", "/mnt/freeside-target"]
     )
 
+    seal_idx = next(
+        i
+        for i, cmd in enumerate(recorded_cmds)
+        if cmd == ["btrfs", "property", "set", "/mnt/freeside-target", "ro", "true"]
+    )
+    assert useradd_idx < seal_idx < umount_etc_idx
     assert umount_etc_idx < umount_var_idx < umount_root_idx
 

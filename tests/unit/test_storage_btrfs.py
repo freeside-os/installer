@@ -118,6 +118,13 @@ class TestBtrfsService:
         subvols = [c[-1] for c in self.runner.history if "subvolume" in c]
         assert any("@home" in s for s in subvols)
 
+    def test_seal_rootfs(self):
+        self.btrfs.seal_rootfs(Path("/mnt/target"))
+        assert self.runner.history == [
+            ["run0", "btrfs", "filesystem", "sync", "/mnt/target"],
+            ["run0", "btrfs", "property", "set", "/mnt/target", "ro", "true"],
+        ]
+
     def test_create_subvolumes_no_home_by_default(self):
         self.btrfs.create_subvolumes(Path("/mnt/pool"), create_home=False)
         subvols = [c[-1] for c in self.runner.history if "subvolume" in c]

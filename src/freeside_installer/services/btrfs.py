@@ -143,6 +143,15 @@ class BtrfsService:
         )
         self._active_mounts.append(etc_dir)
 
+    def seal_rootfs(self, target_root: Path) -> None:
+        """Flush and seal @rootfs_gen0 read-only after Stage 1 provisioning completes."""
+        logger.info("Sealing @rootfs_gen0 read-only at %s", target_root)
+        self._runner.run(["btrfs", "filesystem", "sync", str(target_root)], superuser=True)
+        self._runner.run(
+            ["btrfs", "property", "set", str(target_root), "ro", "true"],
+            superuser=True,
+        )
+
     def unmount_all(self) -> None:
         """Unmount all active mounts in reverse order. Safe to call multiple times."""
         for mount in reversed(list(self._active_mounts)):
