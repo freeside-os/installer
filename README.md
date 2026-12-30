@@ -11,10 +11,10 @@ A Python CLI + Textual TUI application that orchestrates offline Stage 1 hardwar
 freeside-install
 
 # Generate plan only (no disk operations)
-freeside-install --plan-only
+freeside-install plan
 
 # Execute from a pre-written plan (skip TUI)
-freeside-install --from-plan /path/to/installation-plan.toml
+freeside-install apply /path/to/installation-plan.toml
 
 # Configure Live ISO networking (Wi-Fi via iwctl, DHCP, or static IP) before installing
 freeside-install network
@@ -70,5 +70,5 @@ uv run pytest tests/unit/test_models.py -v
 uv run pytest -v
 
 # Launch the installer CLI directly (bypass env guard for testing)
-FREESIDE_INSTALLER_UNSAFE=1 uv run freeside-install --plan-only
+FREESIDE_INSTALLER_UNSAFE=1 uv run freeside-install plan
 ```
