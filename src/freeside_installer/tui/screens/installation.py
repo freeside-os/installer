@@ -93,7 +93,7 @@ class InstallationScreen(Screen):
         status = self.query_one("#status-msg", Static)
 
         bar.progress = percent
-        status.update(f"[bold #00e5a0]Step {step}/{total_steps}: {description}[/bold #00e5a0]")
+        status.update(f"[bold #47e5ff]Step {step}/{total_steps}: {description}[/bold #47e5ff]")
 
     def append_log(self, line: str) -> None:
         """Callback to append raw log output line."""
@@ -118,7 +118,7 @@ class InstallationScreen(Screen):
             self.app.call_from_thread(self.append_log, line)
 
         try:
-            status.update("[#f59e0b]Starting Stage 1 bootstrap...[/#f59e0b]")
+            status.update("[#fbbf24]Starting Stage 1 bootstrap...[/#fbbf24]")
             await asyncio.to_thread(
                 execute_bootstrap,
                 plan,
@@ -129,13 +129,13 @@ class InstallationScreen(Screen):
             )
             bar.progress = 100
             status.update(
-                "[bold #34d399]✓ Stage 1 System Installation Completed Successfully![/bold #34d399]\n"
-                "[bold #f59e0b]1. Reboot into the installed system.\n"
+                "[bold #4ade80]✓ Stage 1 System Installation Completed Successfully![/bold #4ade80]\n"
+                "[bold #fbbf24]1. Reboot into the installed system.\n"
                 "2. Complete the systemd-firstboot configuration prompts.\n"
-                "3. Run 'straylight sync' on first login to hydrate your selected profile.[/bold #f59e0b]"
+                "3. Run 'straylight sync' on first login to hydrate your selected profile.[/bold #fbbf24]"
             )
-            log.write("[bold #34d399]✓ System bootstrap completed successfully. Unmounted and sealed.[/bold #34d399]")
-            log.write("[bold #f59e0b]Next steps: 1) Reboot, 2) Complete systemd-firstboot, 3) Run 'straylight sync' on first login.[/bold #f59e0b]")
+            log.write("[bold #4ade80]✓ System bootstrap completed successfully. Unmounted and sealed.[/bold #4ade80]")
+            log.write("[bold #fbbf24]Next steps: 1) Reboot, 2) Complete systemd-firstboot, 3) Run 'straylight sync' on first login.[/bold #fbbf24]")
             reboot_btn.disabled = False
         except Exception as exc:
             status.update(f"[bold #f87171]✗ Installation failed: {exc}[/bold #f87171]")

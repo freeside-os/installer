@@ -50,9 +50,9 @@ class PartitionsScreen(Screen):
                 with Vertical(classes="section-card"):
                     yield Static("Block Devices & Target Assignment", classes="section-title")
                     yield Static(
-                        "Highlight a row and press [bold #00e5a0]\\[E][/bold #00e5a0] for EFI, "
-                        "[bold #00e5a0]\\[R][/bold #00e5a0] for Root, or "
-                        "[bold #00e5a0]\\[C][/bold #00e5a0] to launch cfdisk.",
+                        "Highlight a row and press [bold #47e5ff]\\[E][/bold #47e5ff] for EFI, "
+                        "[bold #47e5ff]\\[R][/bold #47e5ff] for Root, or "
+                        "[bold #47e5ff]\\[C][/bold #47e5ff] to launch cfdisk.",
                         id="partition-hint",
                         classes="field-hint",
                     )

@@ -20,11 +20,13 @@ from freeside_installer.tui.app import FreesideInstallerApp
 from freeside_installer.tui.screens.identity import IdentityScreen
 from freeside_installer.tui.screens.partitions import PartitionsScreen
 from freeside_installer.tui.widgets import (
+    render_brand_icon,
     render_interface_table,
     render_partition_status,
     render_plan_summary,
     render_plan_toml_syntax,
     render_step_banner,
+    supports_braille_logo,
 )
 
 
@@ -51,6 +53,39 @@ def _sample_plan() -> FreesideInstallation:
             shell="/bin/fish",
         ),
     )
+
+
+def test_render_brand_icon():
+    icon = render_brand_icon()
+    lines = icon.plain.splitlines()
+    assert len(lines) == 3
+    assert all(len(line) == 6 for line in lines)
+    assert icon.spans
+    assert any("\u2801" <= ch <= "\u28ff" for line in lines for ch in line)
+
+
+def test_supports_braille_logo():
+    assert supports_braille_logo(env={"TERM": "xterm-256color"}, encoding="utf-8") is True
+    assert supports_braille_logo(env={"TERM": "foot"}, encoding="utf-8") is True
+    assert supports_braille_logo(env={"TERM": "linux"}, encoding="utf-8") is False
+    assert supports_braille_logo(env={"TERM": "dumb"}, encoding="utf-8") is False
+    assert supports_braille_logo(env={"TERM": "vt100"}, encoding="utf-8") is False
+    assert supports_braille_logo(env={}, encoding="utf-8") is False
+    assert supports_braille_logo(env={"TERM": "xterm-256color"}, encoding="ascii") is False
+
+
+def test_render_step_banner_omits_logo_on_fallback():
+    with_logo = _render_to_text(
+        render_step_banner("Partition Strategy", "Pick disks", step=1, total=3, show_logo=True)
+    )
+    without_logo = _render_to_text(
+        render_step_banner("Partition Strategy", "Pick disks", step=1, total=3, show_logo=False)
+    )
+    assert any("\u2801" <= ch <= "\u28ff" for ch in with_logo)
+    assert not any("\u2800" <= ch <= "\u28ff" for ch in without_logo)
+    assert "PARTITION STRATEGY" in without_logo
+    assert "Pick disks" in without_logo
+    assert "Step 1/3" in without_logo
 
 
 def test_render_step_banner_with_steps():

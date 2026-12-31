@@ -35,7 +35,7 @@ class IdentityScreen(Screen):
                     if self.app.plan_only:
                         yield Static(
                             "LUKS2 decryption key setup. "
-                            "[#f59e0b]Passphrase is not saved to the plan TOML file; you can leave this blank.[/#f59e0b]",
+                            "[#fbbf24]Passphrase is not saved to the plan TOML file; you can leave this blank.[/#fbbf24]",
                             classes="field-hint",
                         )
                     else:
